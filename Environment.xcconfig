@@ -1,0 +1,4 @@
+// Local API keys are supplied by the optional .env file at the project root.
+GEMINI_API_KEY =
+TAVILY_API_KEY =
+#include? ".env"

@@ -1,0 +1,395 @@
+import AppIntents
+import ActivityKit
+import UIKit
+import AVFoundation
+
+// iPHONE app target only.
+
+// MARK: - The Shortcuts action
+/// "Siri Conversation": appears in the Shortcuts app (and can be put on the Action Button).
+/// Because it is an AudioRecordingIntent, iOS lets it use the microphone without opening
+/// the app, as long as a Live Activity (the Dynamic Island) is showing. Because it is also a
+/// LiveActivityIntent, it is allowed to start that Live Activity from the background.
+struct AskSiriIntent: AudioRecordingIntent, LiveActivityIntent {
+    static let title: LocalizedStringResource = "Siri Conversation"
+    static let description = IntentDescription("Speak a question and hear Gemini's answer read aloud.")
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ShowsSnippetIntent {
+        let outcome = await AskSiriCoordinator.shared.run(continuing: ChatSession())
+        if let alertMessage = outcome.alertMessage {
+            return .result(
+                value: outcome.reply,
+                snippetIntent: AlertSnippetIntent(title: "Siri Conversation", message: alertMessage)
+            )
+        }
+        return .result(value: outcome.reply, snippetIntent: EmptySnippetIntent())
+    }
+}
+
+struct AskSiriShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: AskSiriIntent(),
+            phrases: ["Ask \(.applicationName)", "Ask \(.applicationName) a question"],
+            shortTitle: "Siri Conversation",
+            systemImageName: "mic.fill"
+        )
+        AppShortcut(
+            intent: AskChatIntent(),
+            phrases: [
+                "Chat with \(.applicationName)",
+                "Message \(.applicationName)",
+                "Start a chat in \(.applicationName)"
+            ],
+            shortTitle: "Ask Siri AI",
+            systemImageName: "bubble.left.and.text.bubble.right.fill"
+        )
+        AppShortcut(
+            intent: ContinueConversationIntent(),
+            phrases: [
+                "Continue chat in \(.applicationName)",
+                "Follow up in \(.applicationName)"
+            ],
+            shortTitle: "Continue Chat",
+            systemImageName: "arrow.turn.up.right"
+        )
+        AppShortcut(
+            intent: AskFileIntent(),
+            phrases: [
+                "Ask \(.applicationName) about a file",
+                "Analyze a file in \(.applicationName)"
+            ],
+            shortTitle: "Ask Siri about File",
+            systemImageName: "doc.viewfinder"
+        )
+    }
+}
+
+// MARK: - Errors
+enum AskSiriError: LocalizedError {
+    case liveActivitiesOff
+    case permissionsMissing
+
+    var errorDescription: String? {
+        switch self {
+        case .liveActivitiesOff:
+            return "Turn on Live Activities for this app in Settings."
+        case .permissionsMissing:
+            return "Open the app once to allow the microphone and speech recognition."
+        }
+    }
+}
+
+/// Lets the live transcript update the island at most every so often.
+nonisolated final class UpdateThrottle: @unchecked Sendable {
+    private var last = Date.distantPast
+    private let lock = NSLock()
+
+    func shouldFire(every interval: TimeInterval) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        let now = Date()
+        guard now.timeIntervalSince(last) >= interval else { return false }
+        last = now
+        return true
+    }
+}
+
+// MARK: - The whole flow
+@MainActor
+final class AskSiriCoordinator {
+    static let shared = AskSiriCoordinator()
+    typealias State = AskSiriAttributes.ContentState
+    typealias Island = Activity<AskSiriAttributes>
+
+    // MARK: Tuning
+    private let minimumThinkingSeconds = 2.2
+    /// With nothing being said or heard for this long, every Live Activity is removed.
+    private let idleRemovalSeconds = 60.0
+    private static let lastActivityKey = "askSiriLastActivity"
+
+    private var chat = ChatSession()
+    private let speaker = SpeechService()
+    private var speechDone: CheckedContinuation<Void, Never>?
+    private var capture: SpeechCapture?
+    private var idleTask: Task<Void, Never>?
+    private var stateObserver: Task<Void, Never>?
+    private var backgroundID: UIBackgroundTaskIdentifier = .invalid
+    private var thinkingPlayer: AVAudioPlayer?
+    /// Goes up whenever a conversation is replaced or stopped, so old work gives up.
+    private var generation = 0
+
+    private init() {
+        speaker.keepsSessionActive = true
+        speaker.onFinished = { [weak self] in self?.finishSpeaking() }
+    }
+
+    /// The island's button: ask one more question in the same conversation.
+    func askAgain() async {
+        _ = try? await run(continuing: chat)
+    }
+
+    /// The island's dismiss button (Listening state only): stops listening and ends the Live Activity.
+    func dismiss() async {
+        stop()
+        await Self.removeAllActivities()
+    }
+
+    /// Stops everything: listening, speaking and the pending clean-up.
+    func stop() {
+        generation += 1
+        capture?.cancel()
+        capture = nil
+        idleTask?.cancel()
+        stateObserver?.cancel()
+        speaker.stop()
+        finishSpeaking()
+        SpeechCapture.endSession()
+        releaseBackground()
+        thinkingPlayer?.stop()
+    }
+
+    struct Outcome {
+        let reply: String
+        /// Non-nil when an alert should be shown as a sheet instead of a Shortcuts notification.
+        let alertMessage: String?
+    }
+
+    /// Listens for one question, answers it, reads the answer aloud, then goes idle.
+    /// The microphone is not used again unless "Ask Again" is pressed.
+    /// Never throws, so Shortcuts never displays a system error/cancellation notification banner.
+    func run(continuing previous: ChatSession) async -> Outcome {
+        stop()
+        let id = generation
+        chat = previous
+        keepAwake()
+        await removeStaleActivities()
+
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            releaseBackground()
+            return Outcome(reply: "", alertMessage: AskSiriError.liveActivitiesOff.localizedDescription)
+        }
+
+        // The Live Activity must exist BEFORE the microphone opens.
+        let listening = State(phase: .listening)
+        let activity: Island
+        if let current = Island.activities.first(where: { $0.activityState == .active }) {
+            activity = current
+        } else {
+            do {
+                activity = try Island.request(attributes: AskSiriAttributes(),
+                                              content: ActivityContent(state: listening, staleDate: nil),
+                                              pushType: nil)
+            } catch {
+                releaseBackground()
+                return Outcome(reply: "", alertMessage: String(error.localizedDescription.prefix(200)))
+            }
+        }
+        observeDismissal(of: activity, id: id)
+        await show(listening, on: activity)
+
+        do {
+            guard VoicePermissions.isGranted else { throw AskSiriError.permissionsMissing }
+            let question = try await listen(on: activity, showing: listening)
+            // The voice is ready before the island switches to speaking.
+            let voice = try await answer(question, on: activity, id: id)
+
+            // Play the voice, release the audio session, then start the idle timer.
+            Task { await self.finishUp(id: id, voice: voice, activity: activity) }
+            return Outcome(reply: chat.turns.last?.text ?? "", alertMessage: nil)
+        } catch {
+            // Cancelled or superseded runs end silently (no notification banner, no error sheet).
+            if Self.isCancellation(error) || id != generation {
+                return Outcome(reply: "", alertMessage: nil)
+            }
+            await fail(activity, error)
+            // "I didn't catch that." is only shown in the island, never passed to Shortcuts.
+            if Self.isNothingHeard(error) {
+                return Outcome(reply: "", alertMessage: nil)
+            }
+            let message = String(error.localizedDescription.prefix(200))
+            return Outcome(reply: "", alertMessage: message)
+        }
+    }
+
+    private static func isNothingHeard(_ error: Error) -> Bool {
+        if case SpeechCapture.CaptureError.nothingHeard = error { return true }
+        return false
+    }
+
+    private static func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        let ns = error as NSError
+        return (ns.domain == NSCocoaErrorDomain && ns.code == NSUserCancelledError)
+            || (ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled)
+    }
+
+    private func finishUp(id: Int, voice: SpeechService.PreparedSpeech, activity: Island) async {
+        keepAwake()
+        markActivity()
+        await play(voice, id: id)
+        guard id == generation else { return }
+        SpeechCapture.endSession()   // fully release the audio session
+        await show(State(phase: .ready, chatID: chat.id.uuidString), on: activity)
+        guard id == generation else { return }
+        scheduleIdleRemoval()
+    }
+
+    private func listen(on activity: Island, showing base: State) async throws -> String {
+        let throttle = UpdateThrottle()
+        let capture = SpeechCapture()
+        self.capture = capture
+        defer { self.capture = nil }
+        return try await capture.capture { partial in
+            guard throttle.shouldFire(every: 1.2) else { return }
+            var state = base
+            state.transcript = partial
+            let content = ActivityContent(state: state, staleDate: nil)
+            Task { await activity.update(content) }
+        }
+    }
+
+    private func answer(_ question: String, on activity: Island, id: Int) async throws -> SpeechService.PreparedSpeech {
+        let loop = Bundle.main.url(forResource: "Intelligence_Tone_2", withExtension: "m4a")
+            .flatMap { try? AVAudioPlayer(contentsOf: $0) }
+        loop?.numberOfLoops = 0
+        loop?.volume = 0.5
+        loop?.play()
+        thinkingPlayer = loop
+        defer { loop?.stop() }
+        let start = Date()
+        await show(State(phase: .thinking, transcript: question), on: activity)
+
+        let spinner = Task {
+            var spin = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                if Task.isCancelled { break }
+                spin += 1
+                await show(State(phase: .thinking, transcript: question, spin: spin), on: activity)
+            }
+        }
+        let reply: String
+        let voice: SpeechService.PreparedSpeech
+        let gemini = GeminiService()
+        do {
+            reply = try await gemini.generateResponse(
+                history: Array(chat.turns.suffix(20)), prompt: question)
+            // Turn the answer into speech (the Google TTS request) while the thinking
+            // animation is still playing, so speech starts without a gap.
+            voice = await speaker.prepare(reply)
+        } catch {
+            spinner.cancel()
+            await spinner.value
+            throw error
+        }
+        spinner.cancel()
+        await spinner.value
+
+        let wait = minimumThinkingSeconds - Date().timeIntervalSince(start)
+        if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+        guard id == generation else { throw CancellationError() }
+
+        chat.turns += [ChatTurn(role: "user", text: question),
+                       ChatTurn(role: "model", text: reply, sources: gemini.sources)]
+        ChatStore.shared.upsert(chat)
+
+        // The answer is only spoken; the island never shows its text.
+        await show(State(phase: .speaking, chatID: chat.id.uuidString), on: activity)
+        return voice
+    }
+
+    // MARK: Speaking
+    /// Plays voice that was prepared earlier. Returns once it has finished (or been stopped).
+    private func play(_ voice: SpeechService.PreparedSpeech, id: Int) async {
+        guard id == generation else { return }
+        await withCheckedContinuation { continuation in
+            speechDone = continuation
+            speaker.play(voice)
+        }
+    }
+
+    private func finishSpeaking() {
+        speechDone?.resume()
+        speechDone = nil
+    }
+
+    // MARK: Live Activity helpers
+    private func show(_ state: State, on activity: Island) async {
+        markActivity()
+        await activity.update(ActivityContent(state: state, staleDate: nil),
+                              alertConfiguration: nil)
+    }
+
+    private func fail(_ activity: Island, _ error: Error) async {
+        SpeechCapture.endSession()
+        let message = String(error.localizedDescription.prefix(200))
+        let state = State(phase: .error, message: message,
+                          chatID: chat.turns.isEmpty ? nil : chat.id.uuidString)
+        await show(state, on: activity)
+        scheduleIdleRemoval()
+    }
+
+    /// When the Live Activity is dismissed or ends (swiped away, timed out, app opened),
+    /// speech stops straight away.
+    private func observeDismissal(of activity: Island, id: Int) {
+        stateObserver?.cancel()
+        stateObserver = Task { [weak self] in
+            for await state in activity.activityStateUpdates {
+                guard let self, id == self.generation else { return }
+                if state == .dismissed || state == .ended {
+                    self.stop()
+                    return
+                }
+            }
+        }
+    }
+
+    // MARK: Idle clean-up
+    /// Starts the countdown after which every Live Activity is removed.
+    private func scheduleIdleRemoval() {
+        idleTask?.cancel()
+        keepAwake()   // asks iOS for as much background time as it will give
+        let seconds = idleRemovalSeconds
+        idleTask = Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            await Self.removeAllActivities()
+            releaseBackground()
+        }
+    }
+
+    /// iOS may suspend the app before the countdown ends. This is the backup: it runs when
+    /// the app is opened or the shortcut runs again, and removes activities that have been
+    /// idle for too long.
+    func removeStaleActivities() async {
+        guard capture == nil, speechDone == nil else { return }
+        let last = UserDefaults.standard.double(forKey: Self.lastActivityKey)
+        guard last > 0, Date().timeIntervalSince1970 - last > idleRemovalSeconds else { return }
+        await Self.removeAllActivities()
+    }
+
+    private static func removeAllActivities() async {
+        for activity in Island.activities {
+            await activity.end(nil, dismissalPolicy: .immediate)
+        }
+    }
+
+    private func markActivity() {
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.lastActivityKey)
+    }
+
+    // MARK: Background time
+    private func keepAwake() {
+        releaseBackground()
+        backgroundID = UIApplication.shared.beginBackgroundTask(withName: "AskSiri") { [weak self] in
+            MainActor.assumeIsolated { self?.releaseBackground() }
+        }
+    }
+
+    private func releaseBackground() {
+        guard backgroundID != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundID)
+        backgroundID = .invalid
+    }
+}

@@ -12,6 +12,7 @@ struct Siri_AI_Watch_Watch_AppApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .background(Color.black)
         }
     }
 }

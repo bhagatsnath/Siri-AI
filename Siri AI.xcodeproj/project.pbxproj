@@ -6,19 +6,162 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		4078229330CD9F9C00C602D4 /* Siri_AI_Watch Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 4078228930CD9F9B00C602D4 /* Siri_AI_Watch Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		40BB908F30DACAA400C4B745 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 40BB908E30DACAA400C4B745 /* WidgetKit.framework */; };
+		40BB909130DACAA400C4B745 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 40BB909030DACAA400C4B745 /* SwiftUI.framework */; };
+		40BB90A230DACAA500C4B745 /* AskSiriWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 40BB908C30DACAA400C4B745 /* AskSiriWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		4078229130CD9F9C00C602D4 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 40D90D9C303000B100593E21 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4078228830CD9F9B00C602D4;
+			remoteInfo = "Siri_AI_Watch Watch App";
+		};
+		40BB90A030DACAA500C4B745 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 40D90D9C303000B100593E21 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 40BB908B30DACAA400C4B745;
+			remoteInfo = AskSiriWidgetExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		4078229430CD9F9C00C602D4 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				4078229330CD9F9C00C602D4 /* Siri_AI_Watch Watch App.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		40BB90A730DACAA500C4B745 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				40BB90A230DACAA500C4B745 /* AskSiriWidgetExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		4064F5B830D88AD600BBAA4C /* Siri-AI-Watch-Watch-App-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Siri-AI-Watch-Watch-App-Info.plist"; sourceTree = "<group>"; };
+		4078228930CD9F9B00C602D4 /* Siri_AI_Watch Watch App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Siri_AI_Watch Watch App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		40BB908C30DACAA400C4B745 /* AskSiriWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = AskSiriWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		40BB908E30DACAA400C4B745 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
+		40BB909030DACAA400C4B745 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
+		40BB90AE30DACC7700C4B745 /* Siri-AI-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Siri-AI-Info.plist"; sourceTree = "<group>"; };
 		40D90DA4303000B100593E21 /* Siri AI.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Siri AI.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1B2C3D4E5F60718293A4B5C /* Environment.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Environment.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		4001AD2230D7361A00A4E5BB /* Exceptions for "Siri_AI_Watch Watch App" folder in "Siri AI" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				AppConfiguration.swift,
+				GeminiService.swift,
+				MapKitService.swift,
+				Models.swift,
+				OrbView.swift,
+				SharedChat.swift,
+				SpeechService.swift,
+				TavilyService.swift,
+				WeatherTool.swift,
+				WeatherViews.swift,
+			);
+			target = 40D90DA3303000B100593E21 /* Siri AI */;
+		};
+		4001AD3A30D8757200A4E5BB /* Exceptions for "Siri AI" folder in "Siri_AI_Watch Watch App" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				ResponseEntityExtractor.swift,
+				Siri_Intelligence_2.icon,
+				Siri_Intelligence.icon,
+			);
+			target = 4078228830CD9F9B00C602D4 /* Siri_AI_Watch Watch App */;
+		};
+		40BB90A630DACAA500C4B745 /* Exceptions for "AskSiriWidget" folder in "AskSiriWidgetExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 40BB908B30DACAA400C4B745 /* AskSiriWidgetExtension */;
+		};
+		40BB90AC30DACB3300C4B745 /* Exceptions for "Siri AI" folder in "AskSiriWidgetExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				AskSiriAttributes.swift,
+				AskSiriLiveActivity.swift,
+			);
+			target = 40BB908B30DACAA400C4B745 /* AskSiriWidgetExtension */;
+		};
+		40BB90AD30DACB5900C4B745 /* Exceptions for "Siri AI" folder in "Siri AI" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				AskSiriLiveActivity.swift,
+			);
+			target = 40D90DA3303000B100593E21 /* Siri AI */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		4078228A30CD9F9B00C602D4 /* Siri_AI_Watch Watch App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				4001AD2230D7361A00A4E5BB /* Exceptions for "Siri_AI_Watch Watch App" folder in "Siri AI" target */,
+			);
+			path = "Siri_AI_Watch Watch App";
+			sourceTree = "<group>";
+		};
+		40BB909230DACAA400C4B745 /* AskSiriWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				40BB90A630DACAA500C4B745 /* Exceptions for "AskSiriWidget" folder in "AskSiriWidgetExtension" target */,
+			);
+			path = AskSiriWidget;
+			sourceTree = "<group>";
+		};
 		40D90DA6303000B100593E21 /* Siri AI */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				40BB90AD30DACB5900C4B745 /* Exceptions for "Siri AI" folder in "Siri AI" target */,
+				4001AD3A30D8757200A4E5BB /* Exceptions for "Siri AI" folder in "Siri_AI_Watch Watch App" target */,
+				40BB90AC30DACB3300C4B745 /* Exceptions for "Siri AI" folder in "AskSiriWidgetExtension" target */,
+			);
 			path = "Siri AI";
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		4078228630CD9F9B00C602D4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		40BB908930DACAA400C4B745 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				40BB909130DACAA400C4B745 /* SwiftUI.framework in Frameworks */,
+				40BB908F30DACAA400C4B745 /* WidgetKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		40D90DA1303000B100593E21 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -29,10 +172,25 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		40BB908D30DACAA400C4B745 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				40BB908E30DACAA400C4B745 /* WidgetKit.framework */,
+				40BB909030DACAA400C4B745 /* SwiftUI.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
 		40D90D9B303000B100593E21 = {
 			isa = PBXGroup;
 			children = (
+				A1B2C3D4E5F60718293A4B5C /* Environment.xcconfig */,
+				40BB90AE30DACC7700C4B745 /* Siri-AI-Info.plist */,
+				4064F5B830D88AD600BBAA4C /* Siri-AI-Watch-Watch-App-Info.plist */,
 				40D90DA6303000B100593E21 /* Siri AI */,
+				4078228A30CD9F9B00C602D4 /* Siri_AI_Watch Watch App */,
+				40BB909230DACAA400C4B745 /* AskSiriWidget */,
+				40BB908D30DACAA400C4B745 /* Frameworks */,
 				40D90DA5303000B100593E21 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -41,6 +199,8 @@
 			isa = PBXGroup;
 			children = (
 				40D90DA4303000B100593E21 /* Siri AI.app */,
+				4078228930CD9F9B00C602D4 /* Siri_AI_Watch Watch App.app */,
+				40BB908C30DACAA400C4B745 /* AskSiriWidgetExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -48,6 +208,50 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		4078228830CD9F9B00C602D4 /* Siri_AI_Watch Watch App */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4078229730CD9F9C00C602D4 /* Build configuration list for PBXNativeTarget "Siri_AI_Watch Watch App" */;
+			buildPhases = (
+				4078228530CD9F9B00C602D4 /* Sources */,
+				4078228630CD9F9B00C602D4 /* Frameworks */,
+				4078228730CD9F9B00C602D4 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				4078228A30CD9F9B00C602D4 /* Siri_AI_Watch Watch App */,
+			);
+			name = "Siri_AI_Watch Watch App";
+			packageProductDependencies = (
+			);
+			productName = "Siri_AI_Watch Watch App";
+			productReference = 4078228930CD9F9B00C602D4 /* Siri_AI_Watch Watch App.app */;
+			productType = "com.apple.product-type.application";
+		};
+		40BB908B30DACAA400C4B745 /* AskSiriWidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 40BB90A330DACAA500C4B745 /* Build configuration list for PBXNativeTarget "AskSiriWidgetExtension" */;
+			buildPhases = (
+				40BB908830DACAA400C4B745 /* Sources */,
+				40BB908930DACAA400C4B745 /* Frameworks */,
+				40BB908A30DACAA400C4B745 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				40BB909230DACAA400C4B745 /* AskSiriWidget */,
+			);
+			name = AskSiriWidgetExtension;
+			packageProductDependencies = (
+			);
+			productName = AskSiriWidgetExtension;
+			productReference = 40BB908C30DACAA400C4B745 /* AskSiriWidgetExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		40D90DA3303000B100593E21 /* Siri AI */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 40D90DAF303000B200593E21 /* Build configuration list for PBXNativeTarget "Siri AI" */;
@@ -55,10 +259,14 @@
 				40D90DA0303000B100593E21 /* Sources */,
 				40D90DA1303000B100593E21 /* Frameworks */,
 				40D90DA2303000B100593E21 /* Resources */,
+				4078229430CD9F9C00C602D4 /* Embed Watch Content */,
+				40BB90A730DACAA500C4B745 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				4078229230CD9F9C00C602D4 /* PBXTargetDependency */,
+				40BB90A130DACAA500C4B745 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				40D90DA6303000B100593E21 /* Siri AI */,
@@ -77,9 +285,15 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
-				LastSwiftUpdateCheck = 2660;
+				LastSwiftUpdateCheck = 2730;
 				LastUpgradeCheck = 2660;
 				TargetAttributes = {
+					4078228830CD9F9B00C602D4 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					40BB908B30DACAA400C4B745 = {
+						CreatedOnToolsVersion = 27.3;
+					};
 					40D90DA3303000B100593E21 = {
 						CreatedOnToolsVersion = 26.6;
 					};
@@ -100,11 +314,27 @@
 			projectRoot = "";
 			targets = (
 				40D90DA3303000B100593E21 /* Siri AI */,
+				4078228830CD9F9B00C602D4 /* Siri_AI_Watch Watch App */,
+				40BB908B30DACAA400C4B745 /* AskSiriWidgetExtension */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		4078228730CD9F9B00C602D4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		40BB908A30DACAA400C4B745 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		40D90DA2303000B100593E21 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -115,6 +345,20 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		4078228530CD9F9B00C602D4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		40BB908830DACAA400C4B745 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		40D90DA0303000B100593E21 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -124,9 +368,155 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		4078229230CD9F9C00C602D4 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4078228830CD9F9B00C602D4 /* Siri_AI_Watch Watch App */;
+			targetProxy = 4078229130CD9F9C00C602D4 /* PBXContainerItemProxy */;
+		};
+		40BB90A130DACAA500C4B745 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 40BB908B30DACAA400C4B745 /* AskSiriWidgetExtension */;
+			targetProxy = 40BB90A030DACAA500C4B745 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		4078229530CD9F9C00C602D4 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = Siri_Intelligence_2;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = U7TWQN94MC;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Siri-AI-Watch-Watch-App-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Siri_AI_Watch;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Needed to find nearby places and calculate routes.";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = "bhagat.Siri-AI";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "bhagat.Siri-AI.watchkitapp";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 27.0;
+			};
+			name = Debug;
+		};
+		4078229630CD9F9C00C602D4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = Siri_Intelligence_2;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = U7TWQN94MC;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Siri-AI-Watch-Watch-App-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Siri_AI_Watch;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Needed to find nearby places and calculate routes.";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = "bhagat.Siri-AI";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "bhagat.Siri-AI.watchkitapp";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 27.0;
+			};
+			name = Release;
+		};
+		40BB90A430DACAA500C4B745 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = U7TWQN94MC;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = AskSiriWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = AskSiriWidget;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 27.3;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "bhagat.Siri-AI.AskSiriWidget";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		40BB90A530DACAA500C4B745 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = U7TWQN94MC;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = AskSiriWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = AskSiriWidget;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 27.3;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "bhagat.Siri-AI.AskSiriWidget";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 		40D90DAD303000B200593E21 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A1B2C3D4E5F60718293A4B5C /* Environment.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -191,6 +581,7 @@
 		};
 		40D90DAE303000B200593E21 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A1B2C3D4E5F60718293A4B5C /* Environment.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -249,13 +640,20 @@
 		40D90DB0303000B200593E21 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = Siri_Intelligence_2;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = U7TWQN94MC;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Siri-AI-Info.plist";
+				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "Siri can add Events right into your Apple Calendar";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Siri can find nearby places and calculate routes.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Siri can use your microphone to undertsand your prompt and give your response";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Siri can process the transcripiton on device to process responses";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
+				INFOPLIST_KEY_NSSupportsLiveActivitiesFrequentUpdates = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -281,13 +679,20 @@
 		40D90DB1303000B200593E21 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = Siri_Intelligence_2;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = U7TWQN94MC;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Siri-AI-Info.plist";
+				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "Siri can add Events right into your Apple Calendar";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Siri can find nearby places and calculate routes.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Siri can use your microphone to undertsand your prompt and give your response";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Siri can process the transcripiton on device to process responses";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
+				INFOPLIST_KEY_NSSupportsLiveActivitiesFrequentUpdates = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -313,6 +718,24 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		4078229730CD9F9C00C602D4 /* Build configuration list for PBXNativeTarget "Siri_AI_Watch Watch App" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4078229530CD9F9C00C602D4 /* Debug */,
+				4078229630CD9F9C00C602D4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		40BB90A330DACAA500C4B745 /* Build configuration list for PBXNativeTarget "AskSiriWidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				40BB90A430DACAA500C4B745 /* Debug */,
+				40BB90A530DACAA500C4B745 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		40D90D9F303000B100593E21 /* Build configuration list for PBXProject "Siri AI" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

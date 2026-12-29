@@ -1,11 +1,16 @@
 import WatchConnectivity
+import Combine
 
 // WATCH app target only.
 
 /// Hands the current chat to the iPhone app. If the iPhone isn't reachable,
 /// nothing is sent and nothing is queued, so the chat is simply dropped.
-final class PhoneSyncService: NSObject, WCSessionDelegate {
+/// It also receives chats the iPhone has continued, so both devices share one conversation.
+final class PhoneSyncService: NSObject, ObservableObject, WCSessionDelegate {
     static let shared = PhoneSyncService()
+
+    /// The latest chat pushed from the iPhone. ContentView adopts it if it matches the open chat.
+    @Published var incomingChat: ChatSession?
 
     private override init() {
         super.init()
@@ -28,7 +33,25 @@ final class PhoneSyncService: NSObject, WCSessionDelegate {
         return true
     }
 
+    // MARK: - WCSessionDelegate
     nonisolated func session(_ session: WCSession,
                              activationDidCompleteWith activationState: WCSessionActivationState,
-                             error: Error?) {}
+                             error: Error?) {
+        // Pick up anything the iPhone pushed while this app wasn't running.
+        handle(session.receivedApplicationContext)
+    }
+
+    nonisolated func session(_ session: WCSession,
+                             didReceiveApplicationContext applicationContext: [String: Any]) {
+        handle(applicationContext)
+    }
+
+    nonisolated private func handle(_ context: [String: Any]) {
+        if let enabled = context[AppConfiguration.tavilySearchEnabledKey] as? Bool {
+            UserDefaults.standard.set(enabled, forKey: AppConfiguration.tavilySearchEnabledKey)
+        }
+        guard let data = context["chat"] as? Data,
+              let chat = try? JSONDecoder().decode(ChatSession.self, from: data) else { return }
+        Task { @MainActor in PhoneSyncService.shared.incomingChat = chat }
+    }
 }
