@@ -131,7 +131,7 @@ final class ShortcutConversationEngine {
         }
         session.turns.append(contentsOf: [
             ChatTurn(role: "user", text: prompt),
-            ChatTurn(role: "model", text: reply, sources: gemini.sources)
+            ChatTurn(role: "model", text: reply, sources: gemini.sources, toolInvocations: gemini.toolInvocations)
         ])
         ChatStore.shared.saveAndSync(session)
         return reply
@@ -1342,8 +1342,10 @@ private struct ChatResponseSnippetView: View {
                     }
                 }
 
-                if let sources = session.turns.last(where: { $0.role == "model" })?.sources,
-                   !sources.isEmpty {
+                let lastAnswer = session.turns.last(where: { $0.role == "model" })
+                let sources = lastAnswer?.sources ?? []
+                let toolInvocations = lastAnswer?.toolInvocations ?? []
+                if !sources.isEmpty || !toolInvocations.isEmpty {
                     let expanded = ToggleSnippetSourcesIntent.expanded(session.id.uuidString)
                     Button(intent: ToggleSnippetSourcesIntent(conversationID: session.id.uuidString)) {
                         Label("Sources", systemImage: "doc.text.magnifyingglass")
@@ -1352,6 +1354,15 @@ private struct ChatResponseSnippetView: View {
                     }
                     .buttonStyle(.plain)
                     if expanded {
+                        ForEach(toolInvocations) { invocation in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(invocation.name).font(.caption.weight(.medium))
+                                if let query = invocation.tavilyQuery {
+                                    Text("Tavily query: " + query)
+                                        .font(.caption2).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
                         ForEach(sources) { source in
                             Button(intent: OpenSnippetWebLinkIntent(url: source.url)) {
                                 VStack(alignment: .leading, spacing: 2) {

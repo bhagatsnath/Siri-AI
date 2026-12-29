@@ -23,6 +23,13 @@ nonisolated struct AnswerSource: Codable, Hashable, Identifiable, Sendable {
     var id: URL { url }
 }
 
+/// Tool activity associated with a single answer, in call order.
+nonisolated struct ToolInvocation: Codable, Hashable, Identifiable, Sendable {
+    let name: String
+    let tavilyQuery: String?
+    var id = UUID()
+}
+
 // Add this file to BOTH the watch app target and the iPhone app target.
 // (`nonisolated` keeps these usable off the main actor when Xcode 26's
 // default main-actor isolation is on; remove it if your Xcode rejects it.)
@@ -33,11 +40,13 @@ nonisolated struct ChatTurn: Codable, Equatable, Hashable, Sendable {
     let text: String
     var weather: WeatherReport?
     var sources: [AnswerSource]?
+    var toolInvocations: [ToolInvocation]?
     
-    init(role: String, text: String, sources: [AnswerSource]? = nil) {
+    init(role: String, text: String, sources: [AnswerSource]? = nil, toolInvocations: [ToolInvocation]? = nil) {
         self.role = role
         self.text = text
         self.sources = sources
+        self.toolInvocations = toolInvocations
         weather = role == "model" ? WeatherHandoff.take(for: text) : nil
     }
 }

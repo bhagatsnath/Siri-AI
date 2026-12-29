@@ -20,7 +20,7 @@ final class CalendarService {
         var errorDescription: String? {
             switch self {
             case .accessDenied:
-                return "Calendar access is denied. Allow Calendar access in Settings to add events."
+                return "Calendar access is denied. Allow Calendar access in Settings."
             case .invalidDate:
                 return "Could not read a valid date for this event."
             case .noDefaultCalendar:

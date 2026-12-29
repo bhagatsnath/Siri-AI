@@ -12,11 +12,12 @@ import UIKit
 /// response-text link previews in ResponseAttachmentsView.
 struct SourcesSection: View {
     let sources: [AnswerSource]
+    var toolInvocations: [ToolInvocation] = []
     @State private var selectedSource: AnswerSource?
     @State private var expanded = false
 
     var body: some View {
-        if !sources.isEmpty {
+        if !sources.isEmpty || !toolInvocations.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Button {
                     expanded.toggle()
@@ -35,6 +36,18 @@ struct SourcesSection: View {
                 .buttonStyle(.plain)
 
                 if expanded {
+                    ForEach(toolInvocations) { invocation in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label(invocation.name, systemImage: "wrench.and.screwdriver")
+                                .font(.caption.weight(.medium))
+                            if let query = invocation.tavilyQuery {
+                                Text("Tavily query: " + query)
+                                    .font(.caption)
+                                    .textSelection(.enabled)
+                            }
+                        }
+                        .foregroundStyle(.secondary)
+                    }
                     ForEach(sources) { source in
                         Button { selectedSource = source } label: {
                             HStack(alignment: .top, spacing: 8) {

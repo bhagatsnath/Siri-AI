@@ -38,6 +38,7 @@ struct ContentView: View {
                                  turnIndex: chat.turns.lastIndex { $0.text == text } ?? 0,
                                  weather: chat.turns.last { $0.text == text }?.weather,
                                  sources: chat.turns.last { $0.text == text }?.sources ?? [],
+                                 toolInvocations: chat.turns.last { $0.text == text }?.toolInvocations ?? [],
                                  onDismiss: resetToIdle)
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 case .error(let error):
@@ -197,7 +198,7 @@ struct ContentView: View {
 
                 // Commit the pair only after success so user/model turns always alternate.
                 chat.turns.append(ChatTurn(role: "user", text: question))
-                chat.turns.append(ChatTurn(role: "model", text: reply, sources: gemini.sources))
+                chat.turns.append(ChatTurn(role: "model", text: reply, sources: gemini.sources, toolInvocations: gemini.toolInvocations))
 
                 // Send a snapshot to the iPhone (silently skipped if it isn't reachable).
                 phone.send(chat)

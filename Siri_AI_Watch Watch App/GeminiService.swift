@@ -26,10 +26,12 @@ nonisolated struct GeminiInlineMedia: Sendable {
 final class GeminiService {
     private static let webSearchToolName = "web_search"
     private static let appleMapsToolName = "apple_maps"
+    private static let calendarToolName = "apple_calendar"
 
     private let session: URLSession
     private var weather: WeatherReport?
     private(set) var sources: [AnswerSource] = []
+    private(set) var toolInvocations: [ToolInvocation] = []
 
     init() {
         let config = URLSessionConfiguration.default
@@ -105,6 +107,7 @@ final class GeminiService {
         url: URL
     ) async throws -> String {
         sources = []
+        toolInvocations = []
         let declarations = Self.toolDeclarations()
 
         // Each round is one Gemini call. Gemini may emit one or more tool calls per round
@@ -138,6 +141,9 @@ final class GeminiService {
             var replies: [[String: Any]] = []
             for call in calls {
                 let name = call["name"] as? String ?? ""
+                let args = call["args"] as? [String: Any]
+                toolInvocations.append(ToolInvocation(name: name,
+                    tavilyQuery: name == Self.webSearchToolName ? args?["query"] as? String : nil))
                 var reply: [String: Any] = [
                     "name": name,
                     "response": try await runTool(name: name, call: call)
@@ -223,6 +229,19 @@ final class GeminiService {
             ]
         ])
 
+        declarations.append([
+            "name": calendarToolName,
+            "description": "Read Apple Calendar events overlapping a time range across all calendars. Use for questions about the user's schedule, availability or events. Requires calendar read permission.",
+            "parameters": [
+                "type": "OBJECT",
+                "properties": [
+                    "from_date": ["type": "STRING", "description": "Inclusive start as an ISO 8601 timestamp with timezone offset."],
+                    "to_date": ["type": "STRING", "description": "Exclusive end as an ISO 8601 timestamp with timezone offset."]
+                ],
+                "required": ["from_date", "to_date"]
+            ]
+        ])
+
         return declarations
     }
 
@@ -252,10 +271,34 @@ final class GeminiService {
                 return ["error": "Weather is unavailable: \(error.localizedDescription)"]
             }
 
+        case Self.calendarToolName:
+            guard let args = call["args"] as? [String: Any],
+                  let from = Self.parseCalendarDate(args["from_date"] as? String),
+                  let to = Self.parseCalendarDate(args["to_date"] as? String),
+                  from < to else {
+                return ["error": "Provide valid ISO 8601 timestamps with timezone offsets and from_date before to_date."]
+            }
+            do {
+                let events = try await CalendarReadService.shared.readEvents(from: from, to: to)
+                return ["events": events, "count": events.count]
+            } catch {
+                try Task.checkCancellation()
+                return ["error": error.localizedDescription]
+            }
+
         default:
             print("UNKNOWN tool call:", name)
-            return ["error": "Unknown tool '\(name)'. Available tools are web_search and apple_maps."]
+            return ["error": "Unknown tool '\(name)'."]
         }
+    }
+
+    private static func parseCalendarDate(_ value: String?) -> Date? {
+        guard let value else { return nil }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = formatter.date(from: value) { return date }
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.date(from: value)
     }
 
     /// Runs one Tavily search. A failed search is reported to Gemini instead of ending the request.
@@ -300,9 +343,11 @@ final class GeminiService {
         declarations: [[String: Any]],
         allowTools: Bool
     ) async throws -> [String: Any] {
+        let now = ISO8601DateFormatter().string(from: Date())
+        let timeZone = TimeZone.current.identifier
         let today = Date().formatted(date: .complete, time: .omitted)
         var payload: [String: Any] = [
-            "systemInstruction": ["parts": [["text": AppConfiguration.systemInstruction + " Today is \(today)."]]],
+            "systemInstruction": ["parts": [["text": AppConfiguration.systemInstruction + " Today is \(today). Current UTC time is \(now). User time zone is \(timeZone)."]]],
             "contents": contents,
             "generationConfig": [
                 "temperature": AppConfiguration.temperature,

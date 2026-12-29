@@ -6,6 +6,7 @@ struct ResponseView: View {
     let turnIndex: Int
     let weather: WeatherReport?
     let sources: [AnswerSource]
+    var toolInvocations: [ToolInvocation] = []
     let onDismiss: () -> Void
     @State private var showSources = false
     @State private var handoffURL: URL?
@@ -48,7 +49,7 @@ struct ResponseView: View {
                         }
                     }
 
-                    if !sources.isEmpty {
+                    if !sources.isEmpty || !toolInvocations.isEmpty {
                         Button {
                             showSources.toggle()
                         } label: {
@@ -56,6 +57,14 @@ struct ResponseView: View {
                         }
                         if showSources {
                             VStack(alignment: .leading, spacing: 8) {
+                                ForEach(toolInvocations) { invocation in
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(invocation.name).font(.caption.weight(.medium))
+                                        if let query = invocation.tavilyQuery {
+                                            Text("Tavily query: " + query).font(.caption2)
+                                        }
+                                    }
+                                }
                                 ForEach(sources) { source in
                                     Link(destination: source.url) {
                                         VStack(alignment: .leading, spacing: 2) {

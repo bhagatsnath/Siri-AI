@@ -224,9 +224,8 @@ struct ChatDetailView: View {
                                            speakerIndex: turn.role == "user" ? nil : index)
 
                                     if turn.role != "user" {
-                                        if let sources = turn.sources, !sources.isEmpty {
-                                            SourcesSection(sources: sources)
-                                        }
+                                        SourcesSection(sources: turn.sources ?? [],
+                                                       toolInvocations: turn.toolInvocations ?? [])
                                         if let weather = turn.weather { WeatherCard(report: weather) }
                                         ResponseAttachmentsView(chatID: chatID, turnIndex: index, responseText: turn.text)
                                     }
@@ -587,7 +586,7 @@ struct ChatDetailView: View {
                     historyAttachments: historyMedia
                 )
                 let newTurns = [ChatTurn(role: "user", text: promptText),
-                                ChatTurn(role: "model", text: reply, sources: gemini.sources)]
+                                ChatTurn(role: "model", text: reply, sources: gemini.sources, toolInvocations: gemini.toolInvocations)]
                 let userTurnIndex = allTurns.count
                 if !staged.isEmpty {
                     attachmentStore.savePending(staged, forChatID: chatID, turnIndex: userTurnIndex)

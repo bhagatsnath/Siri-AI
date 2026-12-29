@@ -291,7 +291,7 @@ final class AskSiriCoordinator {
         guard id == generation else { throw CancellationError() }
 
         chat.turns += [ChatTurn(role: "user", text: question),
-                       ChatTurn(role: "model", text: reply, sources: gemini.sources)]
+                       ChatTurn(role: "model", text: reply, sources: gemini.sources, toolInvocations: gemini.toolInvocations)]
         ChatStore.shared.upsert(chat)
 
         // The answer is only spoken; the island never shows its text.
