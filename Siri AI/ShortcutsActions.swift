@@ -110,7 +110,7 @@ final class ShortcutConversationEngine {
             totalTurnCount: allTurns.count,
             historyCount: history.count
         )
-        let spinnerHandle = TypingActivityController.start(transcript: prompt)
+        let spinnerHandle = ThinkingSnippet.start(prompt: prompt)
         let gemini = GeminiService()
         let reply: String
         do {
@@ -418,64 +418,106 @@ final class ShortcutConversationEngine {
     }
 }
 
-// MARK: - Spinning orb Live Activity for typing Shortcuts flows (no notification banners)
+// MARK: - Orb snippet card for typed Shortcuts queries
+/// Snippets can't run a continuous animation. They animate between reloads,
+/// so the app changes this state and reloads the card about once a second.
 @MainActor
-private final class TypingActivityController {
-    private let activity: Activity<AskSiriAttributes>?
-    private let spinnerTask: Task<Void, Never>?
+private final class ThinkingSnippet {
+    static var prompt = ""
+    static var split = false
+    static var spin = 0
 
-    private init(activity: Activity<AskSiriAttributes>?, spinnerTask: Task<Void, Never>?) {
-        self.activity = activity
-        self.spinnerTask = spinnerTask
-    }
+    private var task: Task<Void, Never>?
 
-    static func start(transcript: String) -> TypingActivityController {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-            return TypingActivityController(activity: nil, spinnerTask: nil)
-        }
+    static func start(prompt: String) -> ThinkingSnippet {
+        Self.prompt = prompt
+        split = false
+        spin = 0
+        ThinkingSnippetIntent.reload()   // shows the card if it isn't on screen
 
-        let initialState = AskSiriAttributes.ContentState(
-            phase: .thinking,
-            transcript: transcript,
-            spin: 0,
-            isTyping: true
-        )
-        let activity = try? Activity<AskSiriAttributes>.request(
-            attributes: AskSiriAttributes(),
-            content: ActivityContent(state: initialState, staleDate: nil),
-            pushType: nil
-        )
-        guard let activity else {
-            return TypingActivityController(activity: nil, spinnerTask: nil)
-        }
-
-        let spinnerTask = Task {
-            var spin = 0
+        let handle = ThinkingSnippet()
+        handle.task = Task {
+            try? await Task.sleep(for: .milliseconds(350))
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1.8))
-                guard !Task.isCancelled else { break }
+                split = true
                 spin += 1
-                let state = AskSiriAttributes.ContentState(
-                    phase: .thinking,
-                    transcript: transcript,
-                    spin: spin,
-                    isTyping: true
-                )
-                await activity.update(
-                    ActivityContent(state: state, staleDate: nil),
-                    alertConfiguration: nil
-                )
+                ThinkingSnippetIntent.reload()
+                try? await Task.sleep(for: .seconds(1))
             }
         }
-        return TypingActivityController(activity: activity, spinnerTask: spinnerTask)
+        return handle
     }
 
+    /// Merges the blobs back into one circle.
     func stop() async {
-        spinnerTask?.cancel()
-        await spinnerTask?.value
-        if let activity {
-            await activity.end(nil, dismissalPolicy: .immediate)
+        task?.cancel()
+        await task?.value
+        Self.split = false
+        ThinkingSnippetIntent.reload()
+    }
+}
+
+struct ThinkingSnippetIntent: SnippetIntent {
+    static let title: LocalizedStringResource = "Thinking"
+    static let isDiscoverable = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ShowsSnippetView {
+        .result(view: ThinkingSnippetView(prompt: ThinkingSnippet.prompt,
+                                          split: ThinkingSnippet.split,
+                                          spin: ThinkingSnippet.spin))
+    }
+}
+
+private struct ThinkingSnippetView: View {
+    let prompt: String
+    let split: Bool
+    let spin: Int
+
+    var body: some View {
+        VStack(spacing: 10) {
+            SnippetOrb(split: split, spin: spin)
+                .frame(width: 110, height: 110)
+                .background(Color.black)
+                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            Text(prompt)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
         }
+        .frame(maxWidth: .infinity)
+        .padding(16)
+    }
+}
+
+/// Same metaballs as the Live Activity's BlobsView (that one lives in the widget target).
+private struct SnippetOrb: View {
+    let split: Bool
+    let spin: Int
+    private let side: CGFloat = 110
+
+    var body: some View {
+        let circle = side * 0.62
+        ZStack {
+            Color.black
+            ZStack {
+                ForEach(0..<4, id: \.self) { index in
+                    Ellipse()
+                        .fill(Color.white)
+                        .frame(width: split ? side * 0.17 : circle,
+                               height: split ? side * 0.36 : circle)
+                        .offset(x: split ? side * 0.28 : 0)
+                        .rotationEffect(.degrees(Double(index) * 90))
+                }
+            }
+            .rotationEffect(.degrees(Double(spin) * 90))
+        }
+        .frame(width: side, height: side)
+        .blur(radius: side * 0.05)
+        .contrast(18)   // blur + contrast = the gooey look
+        .animation(.linear(duration: 1), value: spin)
+        .animation(.easeInOut(duration: 0.8), value: split)
     }
 }
 
@@ -998,7 +1040,7 @@ struct AddExtractedDateToCalendarIntent: AppIntent {
         }
         try await CalendarService.shared.addEvent(event)
         EntityExtractionStore.shared.markEventAdded(chatID: uuid, turnIndex: turnIndex, eventID: event.id)
-        ChatResponseSnippetIntent.reload()
+        ReplySheet.reloadCard()
         return .result()
     }
 }
@@ -1034,7 +1076,7 @@ struct AddAllExtractedDatesToCalendarIntent: AppIntent {
         for event in unadded {
             EntityExtractionStore.shared.markEventAdded(chatID: uuid, turnIndex: turnIndex, eventID: event.id)
         }
-        ChatResponseSnippetIntent.reload()
+        ReplySheet.reloadCard()
         return .result()
     }
 }
@@ -1145,7 +1187,7 @@ struct ToggleSnippetSourcesIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         UserDefaults.standard.set(!Self.expanded(conversationID), forKey: "snippetSourcesExpanded.\(conversationID)")
-        ChatResponseSnippetIntent.reload()
+        ReplySheet.reloadCard()
         return .result()
     }
 }
@@ -1206,7 +1248,13 @@ struct ChatResponseSnippetIntent: SnippetIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ShowsSnippetView {
+        ReplySheet.isShowing = false
         let session = UUID(uuidString: conversationID).flatMap { ChatStore.shared.chat(withID: $0) }
+        return .result(view: await Self.card(for: session, replyOnly: false))
+    }
+
+    @MainActor
+    fileprivate static func card(for session: ChatSession?, replyOnly: Bool) async -> ChatResponseSnippetView {
         var turnIndex: Int?
         var entities: ExtractedEntities?
         var addedEventIDs: Set<String> = []
@@ -1252,7 +1300,7 @@ struct ChatResponseSnippetIntent: SnippetIntent {
 
         let isLoadingSpeech = session.map { ShortcutConversationEngine.shared.isPreparing(chatID: $0.id) } ?? false
 
-        return .result(view: ChatResponseSnippetView(
+        return ChatResponseSnippetView(
             session: session,
             turnIndex: turnIndex,
             entities: entities,
@@ -1261,8 +1309,9 @@ struct ChatResponseSnippetIntent: SnippetIntent {
             webPreviews: webPreviews,
             lastUserAttachments: lastUserAttachments,
             isReading: isReading,
-            isLoadingSpeech: isLoadingSpeech
-        ))
+            isLoadingSpeech: isLoadingSpeech,
+            replyOnly: replyOnly
+        )
     }
 }
 
@@ -1276,6 +1325,8 @@ private struct ChatResponseSnippetView: View {
     let lastUserAttachments: [ChatAttachment]
     let isReading: Bool
     let isLoadingSpeech: Bool
+    /// The voice sheet: reply, its cards and Follow Up only.
+    let replyOnly: Bool
 
     private var lastUserText: String? {
         session?.turns.last(where: { $0.role == "user" })?.text
@@ -1294,26 +1345,28 @@ private struct ChatResponseSnippetView: View {
         if let session, lastUserText != nil || lastModelText != nil {
             let entity = ConversationEntity(session: session)
             VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 6) {
-                    Image(systemName: "sparkles")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.blue)
-                    Text("Siri AI")
-                        .font(.footnote.weight(.semibold))
-                    Spacer()
-                    Text("\(exchangeCount) \(exchangeCount == 1 ? "turn" : "turns")")
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Color(.tertiarySystemFill), in: Capsule())
+                if !replyOnly {
+                    HStack(spacing: 6) {
+                        Image(systemName: "sparkles")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.blue)
+                        Text("Siri AI")
+                            .font(.footnote.weight(.semibold))
+                        Spacer()
+                        Text("\(exchangeCount) \(exchangeCount == 1 ? "turn" : "turns")")
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color(.tertiarySystemFill), in: Capsule())
+                    }
                 }
 
-                if !lastUserAttachments.isEmpty {
+                if !replyOnly, !lastUserAttachments.isEmpty {
                     MessageAttachmentsPreview(attachments: lastUserAttachments, interactive: false, compact: true)
                 }
 
-                if let userText = lastUserText {
+                if !replyOnly, let userText = lastUserText {
                     HStack {
                         Spacer(minLength: 32)
                         Text(userText)
@@ -1326,12 +1379,16 @@ private struct ChatResponseSnippetView: View {
                     }
                 }
 
-                if let modelText = lastModelText {
+                if replyOnly, let modelText = lastModelText {
+                    Text(modelText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else if let modelText = lastModelText {
                     HStack {
                         Text(modelText)
                             .font(.subheadline)
                             .foregroundStyle(.primary)
-                            .lineLimit(12)
+                            .fixedSize(horizontal: false, vertical: true)   // full reply, no "…"
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
                             .background(
@@ -1492,47 +1549,58 @@ private struct ChatResponseSnippetView: View {
                     }
                 }
 
-                HStack(spacing: 8) {
-                    Button(intent: ContinueConversationIntent(conversation: entity, continuousChat: true)) {
-                        Label("Continue", systemImage: "text.bubble.fill")
+                if replyOnly {
+                    Button(intent: AskAgainIntent()) {
+                        Label("Follow Up", systemImage: "mic.fill")
                             .font(.footnote.weight(.semibold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
-                            .foregroundStyle(.white)
-                            .background(Color.blue, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-
-                    Button(intent: SpeakLastReplyIntent(conversationID: session.id.uuidString)) {
-                        Label(isReading ? "Stop" : "Read", systemImage: isReading ? "stop.fill" : "speaker.wave.2")
-                            .font(.footnote.weight(.semibold))
-                            // Hidden, not removed, so the button keeps its width while loading.
-                            .opacity(isLoadingSpeech ? 0 : 1)
-                            .overlay {
-                                if isLoadingSpeech {
-                                    ProgressView()
-                                        .controlSize(.small)
-                                }
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .foregroundStyle(isReading && !isLoadingSpeech ? .white : .primary)
-                            .background(isReading && !isLoadingSpeech ? Color.blue : Color(.tertiarySystemFill), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(isLoadingSpeech ? "Loading audio" : (isReading ? "Stop" : "Read"))
-
-                    Button(intent: OpenConversationIntent(target: entity)) {
-                        Label("Open", systemImage: "arrow.up.forward.app")
-                            .font(.footnote.weight(.semibold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .foregroundStyle(.primary)
                             .background(Color(.tertiarySystemFill), in: Capsule())
                     }
                     .buttonStyle(.plain)
+                } else {
+                    HStack(spacing: 8) {
+                        Button(intent: ContinueConversationIntent(conversation: entity, continuousChat: true)) {
+                            Label("Continue", systemImage: "text.bubble.fill")
+                                .font(.footnote.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                                .foregroundStyle(.white)
+                                .background(Color.blue, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button(intent: SpeakLastReplyIntent(conversationID: session.id.uuidString)) {
+                            Label(isReading ? "Stop" : "Read", systemImage: isReading ? "stop.fill" : "speaker.wave.2")
+                                .font(.footnote.weight(.semibold))
+                                // Hidden, not removed, so the button keeps its width while loading.
+                                .opacity(isLoadingSpeech ? 0 : 1)
+                                .overlay {
+                                    if isLoadingSpeech {
+                                        ProgressView()
+                                            .controlSize(.small)
+                                    }
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .foregroundStyle(isReading && !isLoadingSpeech ? .white : .primary)
+                                .background(isReading && !isLoadingSpeech ? Color.blue : Color(.tertiarySystemFill), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(isLoadingSpeech ? "Loading audio" : (isReading ? "Stop" : "Read"))
+
+                        Button(intent: OpenConversationIntent(target: entity)) {
+                            Label("Open", systemImage: "arrow.up.forward.app")
+                                .font(.footnote.weight(.semibold))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .foregroundStyle(.primary)
+                                .background(Color(.tertiarySystemFill), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.top, 2)
                 }
-                .padding(.top, 2)
             }
             .padding(14)
         } else {
@@ -1545,5 +1613,22 @@ private struct ChatResponseSnippetView: View {
             }
             .padding(14)
         }
+    }
+}
+
+// MARK: - "Siri Conversation" reply sheet
+struct ReplySnippetIntent: SnippetIntent {
+    static let title: LocalizedStringResource = "Siri Reply"
+    static let isDiscoverable = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ShowsSnippetView {
+        ReplySheet.isShowing = true
+        // Empty text means a follow-up is in progress, so draw nothing.
+        let session = ReplySheet.text.isEmpty ? nil : ChatStore.shared.chat(withID: ReplySheet.chatID)
+        let card = await ChatResponseSnippetIntent.card(for: session, replyOnly: true)
+        return .result(view: VStack(spacing: 0) {
+            if session != nil { card }
+        })
     }
 }

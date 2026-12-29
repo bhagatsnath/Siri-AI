@@ -8,12 +8,18 @@ final class CalendarReadService {
 
     enum CalendarReadError: LocalizedError {
         case accessDenied
+        case remindersAccessDenied
+        case remindersUnavailable
         case invalidDate
 
         var errorDescription: String? {
             switch self {
             case .accessDenied:
                 return "Calendar read access is denied. Allow full Calendar access in Settings."
+            case .remindersAccessDenied:
+                return "Reminders access is denied. Allow Reminders access in Settings."
+            case .remindersUnavailable:
+                return "Could not fetch reminders from EventKit."
             case .invalidDate:
                 return "Provide a valid date range with the start before the end."
             }
@@ -73,6 +79,67 @@ final class CalendarReadService {
             cursor = end
         }
         return results
+    }
+
+    /// Reads reminders from all lists. A nil range returns all reminders, including undated ones.
+    func readReminders(from: Date, to: Date, all: Bool) async throws -> [[String: Any]] {
+        guard from < to else { throw CalendarReadError.invalidDate }
+        let granted: Bool
+        switch EKEventStore.authorizationStatus(for: .reminder) {
+        case .fullAccess:
+            granted = true
+        case .notDetermined, .writeOnly:
+            granted = try await eventStore.requestFullAccessToReminders()
+        case .denied, .restricted:
+            granted = false
+        @unknown default:
+            granted = false
+        }
+        guard granted else { throw CalendarReadError.remindersAccessDenied }
+
+        // Fetch all statuses, then filter by due date. EventKit's completed
+        // predicate filters by completion date, which can differ from the due date.
+        let predicate = eventStore.predicateForReminders(in: nil)
+        let fetched: [EKReminder]? = await withCheckedContinuation { continuation in
+            _ = eventStore.fetchReminders(matching: predicate) { reminders in
+                continuation.resume(returning: reminders)
+            }
+        }
+        guard let fetched else { throw CalendarReadError.remindersUnavailable }
+        let formatter = ISO8601DateFormatter()
+        func date(from components: DateComponents) -> Date? {
+            var calendar = components.calendar ?? Calendar.current
+            if let zone = components.timeZone { calendar.timeZone = zone }
+            return calendar.date(from: components)
+        }
+        func formatted(_ components: DateComponents) -> String? {
+            guard let value = date(from: components) else { return nil }
+            if components.hour == nil {
+                var calendar = components.calendar ?? Calendar.current
+                if let zone = components.timeZone { calendar.timeZone = zone }
+                let parts = calendar.dateComponents([.year, .month, .day], from: value)
+                return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+            }
+            return formatter.string(from: value)
+        }
+        return fetched.compactMap { reminder in
+            if !all {
+                guard let components = reminder.dueDateComponents, let due = date(from: components),
+                      due >= from, due < to else { return nil }
+            }
+            var item: [String: Any] = [
+                "title": reminder.title ?? "Untitled reminder",
+                "completed": reminder.isCompleted,
+                "priority": reminder.priority,
+                "list": reminder.calendar?.title ?? "Unknown list"
+            ]
+            if let due = reminder.dueDateComponents.flatMap(formatted) { item["due"] = due }
+            if let start = reminder.startDateComponents.flatMap(formatted) { item["start"] = start }
+            if let completed = reminder.completionDate { item["completed_at"] = formatter.string(from: completed) }
+            if let notes = reminder.notes, !notes.isEmpty { item["notes"] = notes }
+            if let url = reminder.url { item["url"] = url.absoluteString }
+            return item
+        }
     }
 
 }

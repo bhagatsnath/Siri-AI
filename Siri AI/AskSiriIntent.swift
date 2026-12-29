@@ -2,6 +2,7 @@ import AppIntents
 import ActivityKit
 import UIKit
 import AVFoundation
+import SwiftUI
 
 // iPHONE app target only.
 
@@ -23,7 +24,12 @@ struct AskSiriIntent: AudioRecordingIntent, LiveActivityIntent {
                 snippetIntent: AlertSnippetIntent(title: "Siri Conversation", message: alertMessage)
             )
         }
-        return .result(value: outcome.reply, snippetIntent: EmptySnippetIntent())
+        // No reply (cancelled or nothing heard) means no sheet.
+        guard !outcome.reply.isEmpty else {
+            return .result(value: outcome.reply, snippetIntent: EmptySnippetIntent())
+        }
+        ReplySheet.text = outcome.reply
+        return .result(value: outcome.reply, snippetIntent: ReplySnippetIntent())
     }
 }
 
@@ -63,6 +69,21 @@ struct AskSiriShortcuts: AppShortcutsProvider {
             shortTitle: "Ask Siri about File",
             systemImageName: "doc.viewfinder"
         )
+    }
+}
+
+// MARK: - Reply sheet
+/// The latest spoken answer, shown in the sheet.
+@MainActor
+enum ReplySheet {
+    static var text = ""
+    static var chatID = UUID()
+    /// True when the card on screen is this sheet, not the Shortcuts result card.
+    static var isShowing = false
+
+    /// Redraws whichever card is on screen after a button tap.
+    static func reloadCard() {
+        if isShowing { ReplySnippetIntent.reload() } else { ChatResponseSnippetIntent.reload() }
     }
 }
 
@@ -126,7 +147,19 @@ final class AskSiriCoordinator {
 
     /// The island's button: ask one more question in the same conversation.
     func askAgain() async {
-        _ = try? await run(continuing: chat)
+        // Collapse the old answer while listening and thinking.
+        let previous = ReplySheet.text
+        ReplySheet.text = ""
+        if !previous.isEmpty { ReplySnippetIntent.reload() }
+
+        let expected = generation + 1   // run() bumps it once
+        let outcome = await run(continuing: chat)
+        // Stopped or replaced (e.g. the app was opened): don't pop a sheet up.
+        guard generation == expected else { return }
+
+        // Bring in the new answer, or the old one again if the follow-up failed.
+        ReplySheet.text = outcome.reply.isEmpty ? previous : outcome.reply
+        if !ReplySheet.text.isEmpty { ReplySnippetIntent.reload() }
     }
 
     /// The island's dismiss button (Listening state only): stops listening and ends the Live Activity.
@@ -227,6 +260,8 @@ final class AskSiriCoordinator {
     private func finishUp(id: Int, voice: SpeechService.PreparedSpeech, activity: Island) async {
         keepAwake()
         markActivity()
+        // Let the reply sheet finish appearing first; presenting it can cut off audio.
+        try? await Task.sleep(for: .milliseconds(900))
         await play(voice, id: id)
         guard id == generation else { return }
         SpeechCapture.endSession()   // fully release the audio session
@@ -293,6 +328,14 @@ final class AskSiriCoordinator {
         chat.turns += [ChatTurn(role: "user", text: question),
                        ChatTurn(role: "model", text: reply, sources: gemini.sources, toolInvocations: gemini.toolInvocations)]
         ChatStore.shared.upsert(chat)
+
+        // Find places and dates without delaying the voice, then add their cards.
+        let chatID = chat.id, replyIndex = chat.turns.count - 1
+        ReplySheet.chatID = chatID
+        Task {
+            await EntityExtractionStore.shared.extractAndStore(for: reply, chatID: chatID, turnIndex: replyIndex)
+            if ReplySheet.chatID == chatID, !ReplySheet.text.isEmpty { ReplySnippetIntent.reload() }
+        }
 
         // The answer is only spoken; the island never shows its text.
         await show(State(phase: .speaking, chatID: chat.id.uuidString), on: activity)

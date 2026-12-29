@@ -17,6 +17,7 @@ enum AssistantError: LocalizedError, Equatable {
     case timeout
     case apiError(statusCode: Int, message: String)
     case blocked(String)
+    case generationStopped(String)
     case invalidResponse
 
     var errorDescription: String? {
@@ -35,6 +36,17 @@ enum AssistantError: LocalizedError, Equatable {
             return "API error (\(code)): \(message)"
         case .blocked(let reason):
             return "Gemini declined to answer (\(reason))."
+        case .generationStopped(let reason):
+            switch reason {
+            case "MAX_TOKENS":
+                return "Gemini reached its output token limit before returning an answer. Try again."
+            case "TOOL_LIMIT":
+                return "Gemini finished the tool-call rounds without returning a written answer. Try again."
+            case "SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION":
+                return "Gemini stopped the response due to a content filter (\(reason))."
+            default:
+                return "Gemini returned no answer (\(reason)). Try again."
+            }
         case .invalidResponse:
             return "Received an empty or unreadable response from Gemini."
         }

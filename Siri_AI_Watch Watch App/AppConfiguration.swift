@@ -29,7 +29,12 @@ enum AppConfiguration {
     }
 
     static var isTavilySearchToggleEnabled: Bool {
-        UserDefaults.standard.object(forKey: tavilySearchEnabledKey) as? Bool ?? true
+        #if os(watchOS)
+        // Wait for the iPhone's setting before making external search requests.
+        return UserDefaults.standard.object(forKey: tavilySearchEnabledKey) as? Bool ?? false
+        #else
+        return UserDefaults.standard.object(forKey: tavilySearchEnabledKey) as? Bool ?? true
+        #endif
     }
 
     static var isSearchEnabled: Bool {
@@ -46,12 +51,17 @@ enum AppConfiguration {
     static let temperature = 0.6
 
     // MARK: - Prompt
-    static var systemInstruction: String {
+    static func systemInstruction(searchEnabled: Bool) -> String {
+        let searchInstruction = searchEnabled
+            ? "web_search: use for current, recent, news, live hours/status, reviews, or uncertain facts. Skip it for chat, maths, writing, and well-established knowledge."
+            : "Web search is disabled. Answer from available knowledge and acknowledge when current information cannot be verified."
         let calendarInstruction = """
-        4) apple_calendar: read the user's Apple Calendar events for schedule and availability questions. \
+        4) apple_calendar: read Apple Calendar events and Apple Reminders for schedule, availability, and task questions. \
         Supply from_date (inclusive) and to_date (exclusive) as ISO 8601 timestamps with timezone offsets. \
         Use the user's time zone for relative dates and include the full requested period. \
-        Calendar access requires permission and returned events are sent to you for processing.
+        Set include to events, reminders, or all according to the request. For reminders, due_in_range is the default \
+        reminder_scope. Set reminder_scope to all for undated reminders or requests without a date restriction. \
+        Calendar and Reminders require separate permissions. Returned data is sent to you for processing.
         """
         return """
     You are a helpful, intelligent AI assistant on an Apple iPhone and Apple Watch. \
@@ -60,18 +70,15 @@ enum AppConfiguration {
     Keep answers concise for a small screen, lead with the most important information, \
     and never sacrifice accuracy for brevity. \
     You may have access to the following tools: \
-    1) web_search: use only for current, recent, news, live hours/status, reviews, or uncertain facts — \
-    not for chat, maths, writing, or well-established knowledge. \
+    \(searchInstruction) \
     2) apple_maps: use for place/location lookup (action "search_places") and directions, distances, \
     or travel time/ETA (action "get_route"). Use "current_location" as origin or near when the user \
     refers to "here", "near me", or omits a starting point for a route. \
-    3) apple_weather: use for all weather and forecast questions instead of web_search.
+    3) apple_weather: use for all weather and forecast questions.
     \(calendarInstruction)
     You can call one tool or combine multiple tools (either together in a single turn or sequentially \
-    across turns) before giving your final answer. For example: call web_search and apple_maps in \
-    parallel when a question needs both current details (such as whether something is open or trending) \
-    and place/address info; or call apple_maps with "search_places" (or web_search) first to identify \
-    the best place, then call apple_maps with "get_route" to calculate directions and ETA to it. \
+    across turns) before giving your final answer. For example, call apple_maps with "search_places" \
+    to identify a place, then call apple_maps with "get_route" to calculate directions and ETA. \
     If a tool returns an error (such as unavailable location permission), explain the issue briefly \
     and answer as helpfully as possible with what you have. \
     When the user asks to create an event, just list out the information for an event.

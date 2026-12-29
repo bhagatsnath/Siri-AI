@@ -397,6 +397,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Siri_AI_Watch;
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Siri can read your calendar events to answer schedule questions and send relevant events to Gemini for processing.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Needed to find nearby places and calculate routes.";
+				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "Siri can read your reminders to answer task questions and send relevant reminders to Gemini for processing.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = "bhagat.Siri-AI";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -433,6 +434,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Siri_AI_Watch;
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Siri can read your calendar events to answer schedule questions and send relevant events to Gemini for processing.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Needed to find nearby places and calculate routes.";
+				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "Siri can read your reminders to answer task questions and send relevant reminders to Gemini for processing.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = "bhagat.Siri-AI";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -655,6 +657,7 @@
 				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "Siri can add Events right into your Apple Calendar";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Siri can find nearby places and calculate routes.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Siri can use your microphone to undertsand your prompt and give your response";
+				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "Siri can read your reminders to answer task questions and send relevant reminders to Gemini for processing.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Siri can process the transcripiton on device to process responses";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_NSSupportsLiveActivitiesFrequentUpdates = YES;
@@ -695,6 +698,7 @@
 				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "Siri can add Events right into your Apple Calendar";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Siri can find nearby places and calculate routes.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Siri can use your microphone to undertsand your prompt and give your response";
+				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "Siri can read your reminders to answer task questions and send relevant reminders to Gemini for processing.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Siri can process the transcripiton on device to process responses";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_NSSupportsLiveActivitiesFrequentUpdates = YES;

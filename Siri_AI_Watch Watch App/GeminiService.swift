@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 #if os(iOS)
 /// Multimodal attachment payload sent to Gemini's generateContent endpoint (iPhone only).
@@ -24,6 +25,7 @@ nonisolated struct GeminiInlineMedia: Sendable {
 #endif
 
 final class GeminiService {
+    private static let diagnostics = Logger(subsystem: "bhagat.Siri-AI", category: "Gemini")
     private static let webSearchToolName = "web_search"
     private static let appleMapsToolName = "apple_maps"
     private static let calendarToolName = "apple_calendar"
@@ -77,6 +79,7 @@ final class GeminiService {
         weather = nil
         var contents: [[String: Any]] = []
         contents.reserveCapacity(history.count + 1)
+        Self.diagnostics.info("iPhone input currentAttachments=\(attachments.count) historyAttachmentGroups=\(historyAttachments.count)")
 
         for (index, turn) in history.enumerated() {
             var parts: [[String: Any]] = []
@@ -108,18 +111,26 @@ final class GeminiService {
     ) async throws -> String {
         sources = []
         toolInvocations = []
-        let declarations = Self.toolDeclarations()
+        let mediaCount = contents.flatMap { $0["parts"] as? [[String: Any]] ?? [] }
+            .filter { $0["inlineData"] != nil }.count
+        let turnCount = contents.count
+        Self.diagnostics.info("Conversation model=\(AppConfiguration.geminiModelName, privacy: .public) build=\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown", privacy: .public) turns=\(turnCount) inlineMedia=\(mediaCount) searchEnabled=\(AppConfiguration.isSearchEnabled)")
+        // A request that starts with search off must stay off for its entire turn.
+        let searchAllowedAtStart = AppConfiguration.isSearchEnabled
 
         // Each round is one Gemini call. Gemini may emit one or more tool calls per round
         // (e.g. web_search + apple_maps together, or search_places followed by get_route).
         for round in 0...AppConfiguration.maxToolRounds {
             let allowTools = round < AppConfiguration.maxToolRounds
+            let searchEnabled = searchAllowedAtStart && AppConfiguration.isSearchEnabled
+            let declarations = Self.toolDeclarations(searchEnabled: searchEnabled)
             let content = try await send(
                 contents,
                 key: key,
                 url: url,
                 declarations: declarations,
-                allowTools: allowTools
+                allowTools: allowTools,
+                searchEnabled: searchEnabled
             )
             let parts = content["parts"] as? [[String: Any]] ?? []
             let calls = parts.compactMap { $0["functionCall"] as? [String: Any] }
@@ -130,37 +141,52 @@ final class GeminiService {
                     .compactMap { $0["text"] as? String }
                     .joined(separator: " ")
                     .trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !text.isEmpty else { throw AssistantError.invalidResponse }
+                guard !text.isEmpty else { throw AssistantError.generationStopped("MISSING_CONTENT") }
                 let answer = sanitizePlainText(text)
                 if let weather { WeatherHandoff.put(weather, for: answer) }
                 return answer
             }
 
+            guard allowTools else {
+                Self.diagnostics.error("Gemini returned a tool call after tools were disabled, round=\(round)")
+                throw AssistantError.generationStopped("TOOL_LIMIT")
+            }
             // Send Gemini's turn back unchanged: it carries the thought signature.
             contents.append(content)
             var replies: [[String: Any]] = []
             for call in calls {
                 let name = call["name"] as? String ?? ""
+                Self.diagnostics.info("Tool request round=\(round) name=\(name, privacy: .public)")
                 let args = call["args"] as? [String: Any]
-                toolInvocations.append(ToolInvocation(name: name,
-                    tavilyQuery: name == Self.webSearchToolName ? args?["query"] as? String : nil))
+                let declared = allowTools && declarations.contains { $0["name"] as? String == name }
+                let permitted = declared && (name != Self.webSearchToolName || AppConfiguration.isSearchEnabled)
+                let result: [String: Any]
+                if permitted {
+                    toolInvocations.append(ToolInvocation(name: name,
+                        tavilyQuery: name == Self.webSearchToolName ? args?["query"] as? String : nil))
+                    result = try await runTool(name: name, call: call)
+                } else {
+                    // Gemini can request an undeclared tool. Never execute or
+                    // display it as used, and tell the model it is unavailable.
+                    result = ["error": "This tool is unavailable for this request."]
+                }
                 var reply: [String: Any] = [
                     "name": name,
-                    "response": try await runTool(name: name, call: call)
+                    "response": result
                 ]
                 if let id = call["id"] { reply["id"] = id }
                 replies.append(["functionResponse": reply])
             }
             contents.append(["role": "user", "parts": replies])
         }
-        throw AssistantError.invalidResponse
+        throw AssistantError.generationStopped("TOOL_LIMIT")
     }
 
     // MARK: - Tool registry & dispatch
-    private static func toolDeclarations() -> [[String: Any]] {
+    private static func toolDeclarations(searchEnabled: Bool) -> [[String: Any]] {
         var declarations: [[String: Any]] = []
 
-        if AppConfiguration.isSearchEnabled {
+        if searchEnabled {
             declarations.append([
                 "name": webSearchToolName,
                 "description": "Search the web for current, recent, news, or uncertain information. Can be combined with apple_maps when both live info and location/route data are needed.",
@@ -180,7 +206,7 @@ final class GeminiService {
         if AppConfiguration.isMapsEnabled {
             declarations.append([
                 "name": appleMapsToolName,
-                "description": "Look up places, addresses, coordinates, nearby points of interest, or calculate routes and travel time using Apple MapKit. Can be called alongside web_search or chained (search_places then get_route).",
+                "description": "Look up places, addresses, coordinates, nearby points of interest, or calculate routes and travel time using Apple MapKit. Can be chained (search_places then get_route).",
                 "parameters": [
                     "type": "OBJECT",
                     "properties": [
@@ -222,7 +248,7 @@ final class GeminiService {
 
         declarations.append([
             "name": "apple_weather",
-            "description": "Current conditions, hourly and 10-day forecast from Open-Meteo. Always use this instead of web_search for weather.",
+            "description": "Current conditions, hourly and 10-day forecast from Open-Meteo. Always use this for weather.",
             "parameters": [
                 "type": "OBJECT",
                 "properties": ["place": ["type": "STRING", "description": "City or place. Omit for the user's current location."]]
@@ -231,12 +257,22 @@ final class GeminiService {
 
         declarations.append([
             "name": calendarToolName,
-            "description": "Read Apple Calendar events overlapping a time range across all calendars. Use for questions about the user's schedule, availability or events. Requires calendar read permission.",
+            "description": "Read Apple Calendar events and Apple Reminders. Select events, reminders, or all. Events overlap the requested range. Reminders can be filtered by due date or retrieved without a date filter. Requires the corresponding permissions.",
             "parameters": [
                 "type": "OBJECT",
                 "properties": [
                     "from_date": ["type": "STRING", "description": "Inclusive start as an ISO 8601 timestamp with timezone offset."],
-                    "to_date": ["type": "STRING", "description": "Exclusive end as an ISO 8601 timestamp with timezone offset."]
+                    "to_date": ["type": "STRING", "description": "Exclusive end as an ISO 8601 timestamp with timezone offset."],
+                    "include": [
+                        "type": "STRING",
+                        "enum": ["events", "reminders", "all"],
+                        "description": "Optional. Choose the data requested by the user. Defaults to events."
+                    ],
+                    "reminder_scope": [
+                        "type": "STRING",
+                        "enum": ["due_in_range", "all"],
+                        "description": "Optional. Defaults to due_in_range. Use all for reminders without a date restriction, including undated reminders."
+                    ]
                 ],
                 "required": ["from_date", "to_date"]
             ]
@@ -278,13 +314,35 @@ final class GeminiService {
                   from < to else {
                 return ["error": "Provide valid ISO 8601 timestamps with timezone offsets and from_date before to_date."]
             }
-            do {
-                let events = try await CalendarReadService.shared.readEvents(from: from, to: to)
-                return ["events": events, "count": events.count]
-            } catch {
-                try Task.checkCancellation()
-                return ["error": error.localizedDescription]
+            let include = args["include"] as? String ?? "events"
+            let scope = args["reminder_scope"] as? String ?? "due_in_range"
+            guard ["events", "reminders", "all"].contains(include),
+                  ["due_in_range", "all"].contains(scope) else {
+                return ["error": "Invalid include or reminder_scope."]
             }
+            var result: [String: Any] = [:]
+            if include != "reminders" {
+                do {
+                    let events = try await CalendarReadService.shared.readEvents(from: from, to: to)
+                    result["events"] = events
+                    result["event_count"] = events.count
+                    if include == "events" { result["count"] = events.count }
+                } catch {
+                    try Task.checkCancellation()
+                    result["events_error"] = error.localizedDescription
+                }
+            }
+            if include != "events" {
+                do {
+                    let reminders = try await CalendarReadService.shared.readReminders(from: from, to: to, all: scope == "all")
+                    result["reminders"] = reminders
+                    result["reminder_count"] = reminders.count
+                } catch {
+                    try Task.checkCancellation()
+                    result["reminders_error"] = error.localizedDescription
+                }
+            }
+            return result
 
         default:
             print("UNKNOWN tool call:", name)
@@ -303,6 +361,9 @@ final class GeminiService {
 
     /// Runs one Tavily search. A failed search is reported to Gemini instead of ending the request.
     private func runSearch(_ call: [String: Any]) async throws -> [String: Any] {
+        guard AppConfiguration.isSearchEnabled else {
+            return ["error": "Web search is currently disabled."]
+        }
         guard let args = call["args"] as? [String: Any],
               let query = args["query"] as? String, !query.isEmpty else {
             return ["error": "Missing search query."]
@@ -341,13 +402,14 @@ final class GeminiService {
         key: String,
         url: URL,
         declarations: [[String: Any]],
-        allowTools: Bool
+        allowTools: Bool,
+        searchEnabled: Bool
     ) async throws -> [String: Any] {
         let now = ISO8601DateFormatter().string(from: Date())
         let timeZone = TimeZone.current.identifier
         let today = Date().formatted(date: .complete, time: .omitted)
         var payload: [String: Any] = [
-            "systemInstruction": ["parts": [["text": AppConfiguration.systemInstruction + " Today is \(today). Current UTC time is \(now). User time zone is \(timeZone)."]]],
+            "systemInstruction": ["parts": [["text": AppConfiguration.systemInstruction(searchEnabled: searchEnabled) + " Today is \(today). Current UTC time is \(now). User time zone is \(timeZone)."]]],
             "contents": contents,
             "generationConfig": [
                 "temperature": AppConfiguration.temperature,
@@ -391,12 +453,36 @@ final class GeminiService {
         }
 
         let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        guard let candidate = (json?["candidates"] as? [[String: Any]])?.first,
-              let content = candidate["content"] as? [String: Any] else {
-            throw AssistantError.invalidResponse
+        let candidate = (json?["candidates"] as? [[String: Any]])?.first
+        let reason = candidate?["finishReason"] as? String
+        let usage = json?["usageMetadata"] as? [String: Any]
+        let parts = (candidate?["content"] as? [String: Any])?["parts"] as? [[String: Any]] ?? []
+        let textParts = parts.filter { $0["text"] is String && $0["thought"] as? Bool != true }.count
+        let callParts = parts.filter { $0["functionCall"] is [String: Any] }.count
+        Self.diagnostics.info("Response HTTP=\(http.statusCode) finish=\(reason ?? "absent", privacy: .public) parts=\(parts.count) textParts=\(textParts) callParts=\(callParts)")
+        func missingOutput() -> AssistantError {
+            // Log only response metadata. Prompts, calendar data and model text
+            // can contain private information.
+            print("Gemini missing output; finishReason:", reason ?? "absent",
+                  "candidate tokens:", usage?["candidatesTokenCount"] ?? "unknown",
+                  "thinking tokens:", usage?["thoughtsTokenCount"] ?? "unknown")
+            return .generationStopped(reason ?? "MISSING_CONTENT")
+        }
+        guard let candidate, let content = candidate["content"] as? [String: Any] else {
+            throw missingOutput()
+        }
+        let hasOutput = parts.contains { part in
+            if let call = part["functionCall"] as? [String: Any],
+               let name = call["name"] as? String, !name.isEmpty { return true }
+            guard part["thought"] as? Bool != true, let text = part["text"] as? String else { return false }
+            return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        guard hasOutput else {
+            throw missingOutput()
         }
         // Gemini only supplies web sources when its response includes grounding
         // or citation metadata. Do not infer citations from the answer text.
+        guard searchEnabled else { return content }
         let grounding = candidate["groundingMetadata"] as? [String: Any]
         for chunk in grounding?["groundingChunks"] as? [[String: Any]] ?? [] {
             for key in ["web", "retrievedContext"] {

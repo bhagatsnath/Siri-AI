@@ -4,6 +4,9 @@ import Foundation
 
 /// Minimal client for Tavily's web search endpoint.
 final class TavilyService {
+    private enum SearchError: Error {
+        case disabled
+    }
     private static let includedDomains: [String] = [
         "reuters.com",
         "apnews.com",
@@ -67,6 +70,9 @@ final class TavilyService {
 
     /// Returns the top results in a shape that can be handed straight back to Gemini.
     func search(_ query: String) async throws -> [[String: String]] {
+        // Enforce the setting at the network boundary as well as in Gemini's
+        // tool registry. A stale or unexpected function call cannot bypass it.
+        guard AppConfiguration.isSearchEnabled else { throw SearchError.disabled }
         var request = URLRequest(url: URL(string: "https://api.tavily.com/search")!)
         request.httpMethod = "POST"
         request.timeoutInterval = AppConfiguration.searchTimeoutSeconds
