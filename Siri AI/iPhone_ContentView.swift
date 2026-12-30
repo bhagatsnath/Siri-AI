@@ -225,7 +225,9 @@ struct ChatDetailView: View {
 
                                     if turn.role != "user" {
                                         SourcesSection(sources: turn.sources ?? [],
-                                                       toolInvocations: turn.toolInvocations ?? [])
+                                                       toolInvocations: turn.toolInvocations ?? []) {
+                                            QuickActionsMenu(responseText: turn.text)
+                                        }
                                         if let weather = turn.weather { WeatherCard(report: weather) }
                                         ResponseAttachmentsView(chatID: chatID, turnIndex: index, responseText: turn.text)
                                     }

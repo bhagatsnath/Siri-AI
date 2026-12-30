@@ -52,6 +52,14 @@ enum AppConfiguration {
 
     // MARK: - Prompt
     static func systemInstruction(searchEnabled: Bool) -> String {
+        // Refresh the device clock on every request, including tool-call rounds.
+        let now = Date()
+        let timeZone = TimeZone.current
+        let localDate = DateFormatter()
+        localDate.locale = Locale(identifier: "en_US_POSIX")
+        localDate.timeZone = timeZone
+        localDate.dateFormat = "EEEE, yyyy-MM-dd"
+        let utcTime = ISO8601DateFormatter().string(from: now)
         let searchInstruction = searchEnabled
             ? "web_search: use for current, recent, news, live hours/status, reviews, or uncertain facts. Skip it for chat, maths, writing, and well-established knowledge."
             : "Web search is disabled. Answer from available knowledge and acknowledge when current information cannot be verified."
@@ -65,6 +73,8 @@ enum AppConfiguration {
         """
         return """
     You are a helpful, intelligent AI assistant on an Apple iPhone and Apple Watch. \
+    The current local date is \(localDate.string(from: now)). Current UTC time is \(utcTime). \
+    The user's time zone is \(timeZone.identifier). Use the local date and time zone to interpret relative dates. \
     Reply in plain text only: no Markdown, no headings, no bullet or numbered lists, \
     no asterisks, no backticks, no tables. Write natural flowing sentences. \
     Keep answers concise for a small screen, lead with the most important information, \

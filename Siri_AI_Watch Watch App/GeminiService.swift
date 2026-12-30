@@ -405,11 +405,8 @@ final class GeminiService {
         allowTools: Bool,
         searchEnabled: Bool
     ) async throws -> [String: Any] {
-        let now = ISO8601DateFormatter().string(from: Date())
-        let timeZone = TimeZone.current.identifier
-        let today = Date().formatted(date: .complete, time: .omitted)
         var payload: [String: Any] = [
-            "systemInstruction": ["parts": [["text": AppConfiguration.systemInstruction(searchEnabled: searchEnabled) + " Today is \(today). Current UTC time is \(now). User time zone is \(timeZone)."]]],
+            "systemInstruction": ["parts": [["text": AppConfiguration.systemInstruction(searchEnabled: searchEnabled)]]],
             "contents": contents,
             "generationConfig": [
                 "temperature": AppConfiguration.temperature,

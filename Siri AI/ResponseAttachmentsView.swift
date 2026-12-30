@@ -10,71 +10,88 @@ import UIKit
 
 /// Sources consulted while preparing the answer. This is independent of the
 /// response-text link previews in ResponseAttachmentsView.
-struct SourcesSection: View {
+struct SourcesSection<Trailing: View>: View {
     let sources: [AnswerSource]
     var toolInvocations: [ToolInvocation] = []
+    @ViewBuilder var trailing: () -> Trailing
     @State private var selectedSource: AnswerSource?
     @State private var expanded = false
 
-    var body: some View {
-        if !sources.isEmpty || !toolInvocations.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Button {
-                    expanded.toggle()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "doc.text.magnifyingglass")
-                            .font(.system(size: 10))
-                        Text("Sources")
-                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 8, weight: .semibold))
-                    }
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, 4)
-                }
-                .buttonStyle(.plain)
+    private var hasSources: Bool {
+        !sources.isEmpty || !toolInvocations.isEmpty
+    }
 
-                if expanded {
-                    ForEach(toolInvocations) { invocation in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Label(invocation.name, systemImage: "wrench.and.screwdriver")
-                                .font(.caption.weight(.medium))
-                            if let query = invocation.tavilyQuery {
-                                Text("Tavily query: " + query)
-                                    .font(.caption)
-                                    .textSelection(.enabled)
-                            }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                if hasSources {
+                    Button {
+                        expanded.toggle()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "doc.text.magnifyingglass")
+                                .font(.system(size: 10))
+                            Text("Sources")
+                            Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                .font(.system(size: 8, weight: .semibold))
                         }
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
+                        .padding(.vertical, 4)
                     }
-                    ForEach(sources) { source in
-                        Button { selectedSource = source } label: {
-                            HStack(alignment: .top, spacing: 8) {
-                                Image(systemName: "link")
-                                    .foregroundStyle(.blue)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(source.title)
-                                        .font(.subheadline.weight(.medium))
-                                        .foregroundStyle(.primary)
-                                    Text("\(source.url.host ?? source.url.absoluteString) · \(source.provider.rawValue)")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer(minLength: 0)
-                                Image(systemName: "arrow.up.right")
+                    .buttonStyle(.plain)
+                }
+
+                trailing()
+            }
+
+            if hasSources && expanded {
+                ForEach(toolInvocations) { invocation in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label(invocation.name, systemImage: "wrench.and.screwdriver")
+                            .font(.caption.weight(.medium))
+                        if let query = invocation.tavilyQuery {
+                            Text("Tavily query: " + query)
+                                .font(.caption)
+                                .textSelection(.enabled)
+                        }
+                    }
+                    .foregroundStyle(.secondary)
+                }
+                ForEach(sources) { source in
+                    Button { selectedSource = source } label: {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "link")
+                                .foregroundStyle(.blue)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(source.title)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.primary)
+                                Text("\(source.url.host ?? source.url.absoluteString) · \(source.provider.rawValue)")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
-                            .contentShape(Rectangle())
+                            Spacer(minLength: 0)
+                            Image(systemName: "arrow.up.right")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
-                        .buttonStyle(.plain)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
             }
-            .sheet(item: $selectedSource) { source in
-                SafariWebPage(url: source.url).ignoresSafeArea()
-            }
+        }
+        .sheet(item: $selectedSource) { source in
+            SafariWebPage(url: source.url).ignoresSafeArea()
+        }
+    }
+}
+
+extension SourcesSection where Trailing == EmptyView {
+    init(sources: [AnswerSource], toolInvocations: [ToolInvocation] = []) {
+        self.init(sources: sources, toolInvocations: toolInvocations) {
+            EmptyView()
         }
     }
 }

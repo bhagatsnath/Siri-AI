@@ -131,7 +131,8 @@ final class AskSiriCoordinator {
 
     private var chat = ChatSession()
     private let speaker = SpeechService()
-    private var speechDone: CheckedContinuation<Void, Never>?
+    private var isSpeaking = false
+    private var activeActivity: Island?
     private var capture: SpeechCapture?
     private var idleTask: Task<Void, Never>?
     private var stateObserver: Task<Void, Never>?
@@ -176,7 +177,8 @@ final class AskSiriCoordinator {
         idleTask?.cancel()
         stateObserver?.cancel()
         speaker.stop()
-        finishSpeaking()
+        isSpeaking = false
+        activeActivity = nil
         SpeechCapture.endSession()
         releaseBackground()
         thinkingPlayer?.stop()
@@ -218,6 +220,7 @@ final class AskSiriCoordinator {
                 return Outcome(reply: "", alertMessage: String(error.localizedDescription.prefix(200)))
             }
         }
+        activeActivity = activity
         observeDismissal(of: activity, id: id)
         await show(listening, on: activity)
 
@@ -227,8 +230,12 @@ final class AskSiriCoordinator {
             // The voice is ready before the island switches to speaking.
             let voice = try await answer(question, on: activity, id: id)
 
-            // Play the voice, release the audio session, then start the idle timer.
-            Task { await self.finishUp(id: id, voice: voice, activity: activity) }
+            // Start the audio session and playback before returning the snippet.
+            // The background audio mode lets playback continue while the sheet appears.
+            keepAwake()
+            markActivity()
+            isSpeaking = true
+            speaker.play(voice)
             return Outcome(reply: chat.turns.last?.text ?? "", alertMessage: nil)
         } catch {
             // Cancelled or superseded runs end silently (no notification banner, no error sheet).
@@ -257,15 +264,20 @@ final class AskSiriCoordinator {
             || (ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled)
     }
 
-    private func finishUp(id: Int, voice: SpeechService.PreparedSpeech, activity: Island) async {
-        keepAwake()
-        markActivity()
-        // Let the reply sheet finish appearing first; presenting it can cut off audio.
-        try? await Task.sleep(for: .milliseconds(900))
-        await play(voice, id: id)
+    private func finishSpeaking() {
+        guard isSpeaking else { return }
+        isSpeaking = false
+        let id = generation
+        let chatID = chat.id
+        SpeechCapture.endSession()
+        Task { await finishUp(id: id, chatID: chatID) }
+    }
+
+    private func finishUp(id: Int, chatID: UUID) async {
         guard id == generation else { return }
-        SpeechCapture.endSession()   // fully release the audio session
-        await show(State(phase: .ready, chatID: chat.id.uuidString), on: activity)
+        if let activity = activeActivity {
+            await show(State(phase: .ready, chatID: chatID.uuidString), on: activity)
+        }
         guard id == generation else { return }
         scheduleIdleRemoval()
     }
@@ -313,6 +325,7 @@ final class AskSiriCoordinator {
             // Turn the answer into speech (the Google TTS request) while the thinking
             // animation is still playing, so speech starts without a gap.
             voice = await speaker.prepare(reply)
+            try Task.checkCancellation()
         } catch {
             spinner.cancel()
             await spinner.value
@@ -340,21 +353,6 @@ final class AskSiriCoordinator {
         // The answer is only spoken; the island never shows its text.
         await show(State(phase: .speaking, chatID: chat.id.uuidString), on: activity)
         return voice
-    }
-
-    // MARK: Speaking
-    /// Plays voice that was prepared earlier. Returns once it has finished (or been stopped).
-    private func play(_ voice: SpeechService.PreparedSpeech, id: Int) async {
-        guard id == generation else { return }
-        await withCheckedContinuation { continuation in
-            speechDone = continuation
-            speaker.play(voice)
-        }
-    }
-
-    private func finishSpeaking() {
-        speechDone?.resume()
-        speechDone = nil
     }
 
     // MARK: Live Activity helpers
@@ -406,7 +404,7 @@ final class AskSiriCoordinator {
     /// the app is opened or the shortcut runs again, and removes activities that have been
     /// idle for too long.
     func removeStaleActivities() async {
-        guard capture == nil, speechDone == nil else { return }
+        guard capture == nil, !isSpeaking else { return }
         let last = UserDefaults.standard.double(forKey: Self.lastActivityKey)
         guard last > 0, Date().timeIntervalSince1970 - last > idleRemovalSeconds else { return }
         await Self.removeAllActivities()

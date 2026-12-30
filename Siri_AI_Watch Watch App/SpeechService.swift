@@ -16,6 +16,7 @@ final class SpeechService: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerD
         /// Prebuilt voice, e.g. Kore, Puck, Charon, Zephyr, Aoede, Fenrir.
         static let voiceName = "Charon"
         static let timeoutSeconds: TimeInterval = 60
+        static let maximumAttempts = 4
         static let sampleRate: UInt32 = 24_000   // Gemini TTS output: 24 kHz, 16-bit, mono
     }
 
@@ -28,6 +29,7 @@ final class SpeechService: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerD
     private let session: URLSession
     private let synthesizer = AVSpeechSynthesizer()
     private var player: AVAudioPlayer?
+    private var playingText: String?
     private var activeUtterance: AVSpeechUtterance?
 
     /// Called on the main actor when speech reaches its natural end (not when stopped manually).
@@ -56,8 +58,9 @@ final class SpeechService: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerD
     func prepare(_ text: String) async -> PreparedSpeech {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .system("") }
-        // Gemini TTS can fail now and then, so try twice before using the system voice.
-        for attempt in 1...2 {
+        // One initial request and three retries before using the system voice.
+        for attempt in 1...TTSConfig.maximumAttempts {
+            if Task.isCancelled { break }
             do {
                 let audio = try await fetchCloudAudio(for: trimmed)
                 let player = try AVAudioPlayer(data: audio)
@@ -66,9 +69,9 @@ final class SpeechService: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerD
                 return .cloud(player, text: trimmed)
             } catch {
                 print("TTS attempt \(attempt) failed:", error.localizedDescription)
-                // Retry once after any failure, including timeouts and network errors.
-                if attempt == 2 || Task.isCancelled { break }
-                try? await Task.sleep(for: .seconds(1))
+                if attempt == TTSConfig.maximumAttempts || Task.isCancelled { break }
+                do { try await Task.sleep(for: .seconds(attempt)) }
+                catch { break }
             }
         }
         return .system(trimmed)
@@ -103,17 +106,13 @@ final class SpeechService: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerD
         }
         #else
         let audioSession = AVAudioSession.sharedInstance()
-        if !keepsSessionActive {
-            do {
-                try audioSession.setCategory(.playback, mode: .spokenAudio)
-                try audioSession.setActive(true)
-            } catch {
-                print("AUDIO session activation failed:", error.localizedDescription)
-            }
-        } else {
-            // The microphone or an alert sound may have disturbed the session: re-activate it.
-            do { try audioSession.setActive(true) }
-            catch { print("AUDIO re-activation failed:", error.localizedDescription) }
+        do {
+            // Capture leaves the session in recording mode. Switch to the playback
+            // route before speaking, even when the conversation keeps it active.
+            try audioSession.setCategory(.playback, mode: .spokenAudio)
+            try audioSession.setActive(true)
+        } catch {
+            print("AUDIO session activation failed:", error.localizedDescription)
         }
         begin(speech)
         #endif
@@ -123,9 +122,11 @@ final class SpeechService: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerD
         switch speech {
         case .cloud(let newPlayer, let text):
             player = newPlayer
+            playingText = text
             if !newPlayer.play() {
                 print("AUDIO player refused to start; using the system voice")
                 player = nil
+                playingText = nil
                 speakWithSystemVoice(text)
             }
         case .system(let text):
@@ -142,6 +143,7 @@ final class SpeechService: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerD
         let hadPlayback = player != nil || activeUtterance != nil || synthesizer.isSpeaking
         player?.stop()
         player = nil
+        playingText = nil
         activeUtterance = nil
         if synthesizer.isSpeaking {
             synthesizer.stopSpeaking(at: .immediate)
@@ -250,6 +252,7 @@ final class SpeechService: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerD
     // MARK: - Delegates (release the audio session when playback ends)
     private func completeCurrentPlayback() {
         player = nil
+        playingText = nil
         activeUtterance = nil
         if !keepsSessionActive {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -260,6 +263,12 @@ final class SpeechService: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerD
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         Task { @MainActor [weak self] in
             guard let self, self.player === player else { return }
+            if !flag, let text = self.playingText {
+                self.player = nil
+                self.playingText = nil
+                self.speakWithSystemVoice(text)
+                return
+            }
             self.completeCurrentPlayback()
         }
     }
@@ -270,24 +279,31 @@ final class SpeechService: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerD
         }
         Task { @MainActor [weak self] in
             guard let self, self.player === player else { return }
+            if let text = self.playingText {
+                self.player = nil
+                self.playingText = nil
+                self.speakWithSystemVoice(text)
+                return
+            }
             self.completeCurrentPlayback()
         }
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        let utteranceID = ObjectIdentifier(utterance)
         Task { @MainActor [weak self] in
-            guard let self, self.activeUtterance === utterance else { return }
+            guard let self, self.activeUtterance.map(ObjectIdentifier.init) == utteranceID else { return }
             self.completeCurrentPlayback()
         }
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        let utteranceID = ObjectIdentifier(utterance)
         Task { @MainActor [weak self] in
-            guard let self, self.activeUtterance === utterance else { return }
-            self.activeUtterance = nil
-            if !self.keepsSessionActive {
-                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            }
+            // An interruption can cancel speech without a manual stop. Unblock
+            // callers waiting for playback in that case as well.
+            guard let self, self.activeUtterance.map(ObjectIdentifier.init) == utteranceID else { return }
+            self.completeCurrentPlayback()
         }
     }
 }

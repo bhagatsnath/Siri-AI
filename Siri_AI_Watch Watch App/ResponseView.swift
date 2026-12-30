@@ -79,6 +79,8 @@ struct ResponseView: View {
                         }
                     }
 
+                    WatchQuickActionsSection(responseText: responseText)
+
                     Button(action: onDismiss) {
                         HStack(spacing: 6) {
                             Image(systemName: "mic.fill")
