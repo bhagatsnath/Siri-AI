@@ -69,11 +69,11 @@ struct ContentView: View {
                     }
                     .alert("Clear all chats?", isPresented: $confirmingClear) {
                         Button("Clear All", role: .destructive) {
-                            store.delete(at: IndexSet(store.chats.indices))
+                            store.clearAll()
                         }
                         Button("Cancel", role: .cancel) {}
                     } message: {
-                        Text("This deletes every chat saved on this iPhone and can't be undone.")
+                        Text("This deletes every chat saved on this iPhone and Apple Watch and can't be undone.")
                     }
                     .navigationDestination(for: UUID.self) { id in
                         ChatDetailView(chatID: id)

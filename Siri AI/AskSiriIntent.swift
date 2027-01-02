@@ -28,8 +28,10 @@ struct AskSiriIntent: AudioRecordingIntent, LiveActivityIntent {
         guard !outcome.reply.isEmpty else {
             return .result(value: outcome.reply, snippetIntent: EmptySnippetIntent())
         }
+        ReplySheet.chatID = outcome.chatID
         ReplySheet.text = outcome.reply
-        return .result(value: outcome.reply, snippetIntent: ReplySnippetIntent())
+        ReplySheet.isCollapsing = false
+        return .result(value: outcome.reply, snippetIntent: ReplySnippetIntent(conversationID: outcome.chatID.uuidString))
     }
 }
 
@@ -80,6 +82,8 @@ enum ReplySheet {
     static var chatID = UUID()
     /// True when the card on screen is this sheet, not the Shortcuts result card.
     static var isShowing = false
+    /// True while a follow-up is listening/thinking so the previous reply collapses.
+    static var isCollapsing = false
 
     /// Redraws whichever card is on screen after a button tap.
     static func reloadCard() {
@@ -151,6 +155,7 @@ final class AskSiriCoordinator {
         // Collapse the old answer while listening and thinking.
         let previous = ReplySheet.text
         ReplySheet.text = ""
+        ReplySheet.isCollapsing = true
         if !previous.isEmpty { ReplySnippetIntent.reload() }
 
         let expected = generation + 1   // run() bumps it once
@@ -159,7 +164,9 @@ final class AskSiriCoordinator {
         guard generation == expected else { return }
 
         // Bring in the new answer, or the old one again if the follow-up failed.
+        ReplySheet.chatID = outcome.chatID
         ReplySheet.text = outcome.reply.isEmpty ? previous : outcome.reply
+        ReplySheet.isCollapsing = false
         if !ReplySheet.text.isEmpty { ReplySnippetIntent.reload() }
     }
 
@@ -186,6 +193,7 @@ final class AskSiriCoordinator {
 
     struct Outcome {
         let reply: String
+        let chatID: UUID
         /// Non-nil when an alert should be shown as a sheet instead of a Shortcuts notification.
         let alertMessage: String?
     }
@@ -202,7 +210,7 @@ final class AskSiriCoordinator {
 
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             releaseBackground()
-            return Outcome(reply: "", alertMessage: AskSiriError.liveActivitiesOff.localizedDescription)
+            return Outcome(reply: "", chatID: chat.id, alertMessage: AskSiriError.liveActivitiesOff.localizedDescription)
         }
 
         // The Live Activity must exist BEFORE the microphone opens.
@@ -217,7 +225,7 @@ final class AskSiriCoordinator {
                                               pushType: nil)
             } catch {
                 releaseBackground()
-                return Outcome(reply: "", alertMessage: String(error.localizedDescription.prefix(200)))
+                return Outcome(reply: "", chatID: chat.id, alertMessage: String(error.localizedDescription.prefix(200)))
             }
         }
         activeActivity = activity
@@ -230,25 +238,28 @@ final class AskSiriCoordinator {
             // The voice is ready before the island switches to speaking.
             let voice = try await answer(question, on: activity, id: id)
 
-            // Start the audio session and playback before returning the snippet.
-            // The background audio mode lets playback continue while the sheet appears.
+            // Start playback shortly after returning so the reply sheet can appear first.
             keepAwake()
             markActivity()
             isSpeaking = true
-            speaker.play(voice)
-            return Outcome(reply: chat.turns.last?.text ?? "", alertMessage: nil)
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(900))
+                guard let self, id == self.generation, self.isSpeaking else { return }
+                self.speaker.play(voice)
+            }
+            return Outcome(reply: chat.turns.last?.text ?? "", chatID: chat.id, alertMessage: nil)
         } catch {
             // Cancelled or superseded runs end silently (no notification banner, no error sheet).
             if Self.isCancellation(error) || id != generation {
-                return Outcome(reply: "", alertMessage: nil)
+                return Outcome(reply: "", chatID: chat.id, alertMessage: nil)
             }
             await fail(activity, error)
             // "I didn't catch that." is only shown in the island, never passed to Shortcuts.
             if Self.isNothingHeard(error) {
-                return Outcome(reply: "", alertMessage: nil)
+                return Outcome(reply: "", chatID: chat.id, alertMessage: nil)
             }
             let message = String(error.localizedDescription.prefix(200))
-            return Outcome(reply: "", alertMessage: message)
+            return Outcome(reply: "", chatID: chat.id, alertMessage: message)
         }
     }
 

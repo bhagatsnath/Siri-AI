@@ -5,69 +5,194 @@ struct ContentView: View {
     private let gemini = GeminiService()
     private let speech = SpeechService()
     @ObservedObject private var phone = PhoneSyncService.shared
+    @ObservedObject private var chatStore = WatchChatStore.shared
 
     /// Maximum number of messages kept (user + model). 20 = the last 10 exchanges.
     private let maxHistoryTurns = 20
 
     @State private var appState: AssistantState = .idle
+    @State private var selectedPage = 0
+    @State private var path = NavigationPath()
     @State private var input = ""
     @State private var requestTask: Task<Void, Never>?
-    /// The current chat lives in memory only. It is handed to the iPhone while the
-    /// phone is reachable; otherwise it is discarded on New Chat or when the app is terminated.
     @State private var chat = ChatSession()
+    @State private var confirmingClear = false
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("speakReplies") private var speakReplies = true
     @FocusState private var fieldFocused: Bool
 
     var body: some View {
-        GeometryReader { geometry in
-            let size = min(geometry.size.width, geometry.size.height)
+        NavigationStack(path: $path) {
+            GeometryReader { geometry in
+                let size = min(geometry.size.width, geometry.size.height)
 
-            ZStack {
-                Color.black.ignoresSafeArea()
+                ZStack {
+                    Color.black.ignoresSafeArea()
 
-                switch appState {
-                case .idle, .thinking:
-                    // One shared branch, so the circle that was tapped is the same view
-                    // that breaks apart into the metaballs.
-                    orbStage(size: size)
-                        .transition(.opacity)
-                case .response(let text):
-                    ResponseView(responseText: text,
-                                 chatID: chat.id,
-                                 turnIndex: chat.turns.lastIndex { $0.text == text } ?? 0,
-                                 weather: chat.turns.last { $0.text == text }?.weather,
-                                 sources: chat.turns.last { $0.text == text }?.sources ?? [],
-                                 toolInvocations: chat.turns.last { $0.text == text }?.toolInvocations ?? [],
-                                 onDismiss: resetToIdle)
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
-                case .error(let error):
-                    errorStage(error: error)
-                        .transition(.opacity)
+                    switch appState {
+                    case .idle:
+                        idlePager(size: size)
+                            .transition(.opacity)
+                    case .thinking:
+                        orbStage(size: size, isIdle: false)
+                            .transition(.opacity)
+                    case .response(let text):
+                        ResponseView(responseText: text,
+                                     chatID: chat.id,
+                                     turnIndex: chat.turns.lastIndex { $0.text == text } ?? 0,
+                                     weather: chat.turns.last { $0.text == text }?.weather,
+                                     sources: chat.turns.last { $0.text == text }?.sources ?? [],
+                                     toolInvocations: chat.turns.last { $0.text == text }?.toolInvocations ?? [],
+                                     onDismiss: openCurrentChat,
+                                     onBack: resetToIdle)
+                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    case .error(let error):
+                        errorStage(error: error)
+                            .transition(.opacity)
+                    }
+                }
+                .animation(.easeInOut(duration: 0.32), value: appState)
+                .navigationDestination(for: UUID.self) { id in
+                    WatchChatDetailView(chatID: id)
                 }
             }
-            .animation(.easeInOut(duration: 0.32), value: appState)
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .background {
-                    phone.send(chat)   // last chance to hand the chat over before suspension
-                    speech.stop()      // don't keep talking after the app has been left
+        }
+        .alert("Clear all chats?", isPresented: $confirmingClear) {
+            Button("Clear All", role: .destructive) {
+                chatStore.clearAll()
+                if !chat.turns.isEmpty {
+                    chat = ChatSession()
                 }
+                WKInterfaceDevice.current().play(.click)
             }
-            .onChange(of: phone.incomingChat) { _, incoming in
-                // The iPhone continued this same chat: adopt its longer version.
-                guard let incoming,
-                      incoming.id == chat.id,
-                      incoming.turns.count > chat.turns.count else { return }
-                chat = incoming
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This deletes every chat on your Apple Watch and iPhone and can't be undone.")
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                phone.requestSync()
+            } else if phase == .background {
+                if !chat.turns.isEmpty {
+                    chatStore.saveAndSync(chat)
+                }
+                speech.stop()      // don't keep talking after the app has been left
             }
+        }
+        .onChange(of: phone.incomingChat) { _, incoming in
+            // The iPhone continued this same chat: adopt its longer version.
+            guard let incoming,
+                  incoming.id == chat.id,
+                  incoming.turns.count > chat.turns.count else { return }
+            chat = incoming
         }
     }
 
     // MARK: - Stages
+
+    private func idlePager(size: CGFloat) -> some View {
+        TabView(selection: $selectedPage) {
+            orbStage(size: size, isIdle: true)
+                .tag(0)
+                .containerBackground(.black, for: .tabView)
+
+            chatsPage
+                .tag(1)
+                .containerBackground(.black, for: .tabView)
+        }
+        .tabViewStyle(.verticalPage)
+        .ignoresSafeArea(edges: .top)
+    }
+
+    private var chatsPage: some View {
+        ScrollView(.vertical, showsIndicators: true) {
+            chatsSection
+                .padding(.horizontal, 8)
+                .padding(.top, 8)
+                .padding(.bottom, 20)
+        }
+    }
+
+    private var chatsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center) {
+                Text("Chats")
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+
+                Spacer()
+
+                if !chatStore.chats.isEmpty {
+                    Button(role: .destructive) {
+                        confirmingClear = true
+                    } label: {
+                        Text("Clear All")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.red)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 2)
+
+            if chatStore.chats.isEmpty {
+                VStack(spacing: 4) {
+                    Text("No chats yet")
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .foregroundStyle(Color.white.opacity(0.65))
+                    Text("Conversations from your iPhone and Watch will appear here.")
+                        .font(.system(size: 11, design: .rounded))
+                        .foregroundStyle(Color.white.opacity(0.4))
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .padding(.horizontal, 8)
+                .background(
+                    Color.white.opacity(0.08),
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                )
+            } else {
+                VStack(spacing: 6) {
+                    ForEach(chatStore.chats) { item in
+                        NavigationLink(value: item.id) {
+                            HStack(spacing: 8) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.title)
+                                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                                        .foregroundStyle(.white)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.leading)
+
+                                    Text(item.startedAt.formatted(date: .abbreviated, time: .shortened))
+                                        .font(.system(size: 10, design: .rounded))
+                                        .foregroundStyle(Color.white.opacity(0.5))
+                                }
+
+                                Spacer(minLength: 4)
+
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(Color.white.opacity(0.35))
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 9)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                Color.white.opacity(0.11),
+                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
     @ViewBuilder
-    private func orbStage(size: CGFloat) -> some View {
+    private func orbStage(size: CGFloat, isIdle: Bool) -> some View {
         let diameter = size * 0.56
-        let isIdle = (appState == .idle)
 
         ZStack {
             // Centred on the display itself (ignores the safe area), so the metaballs
@@ -125,18 +250,6 @@ struct ContentView: View {
                     .padding(.vertical, 2)
             }
             .buttonStyle(.plain)
-
-            // Only shown once there is a conversation to clear.
-            if !chat.turns.isEmpty {
-                Button(action: startNewChat) {
-                    Text("New Chat")
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .foregroundStyle(Color.white.opacity(0.5))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                }
-                .buttonStyle(.plain)
-            }
         }
         .padding(.bottom, 4)
     }
@@ -179,15 +292,14 @@ struct ContentView: View {
 
         speech.stop()
         WKInterfaceDevice.current().play(.start)
+        // Always start a brand-new conversation from the main view.
+        chat = ChatSession()
         appState = .thinking
-
-        // Snapshot the recent turns now so the request uses a consistent conversation.
-        let priorHistory = Array(chat.turns.suffix(maxHistoryTurns))
 
         requestTask?.cancel()
         requestTask = Task {
             do {
-                let reply = try await gemini.generateResponse(history: priorHistory, prompt: question)
+                let reply = try await gemini.generateResponse(history: [], prompt: question)
                 guard !Task.isCancelled else { return }
                 guard !Task.isCancelled else { return }
 
@@ -200,8 +312,8 @@ struct ContentView: View {
                 chat.turns.append(ChatTurn(role: "user", text: question))
                 chat.turns.append(ChatTurn(role: "model", text: reply, sources: gemini.sources, toolInvocations: gemini.toolInvocations))
 
-                // Send a snapshot to the iPhone (silently skipped if it isn't reachable).
-                phone.send(chat)
+                // Persist locally in the Watch chat list and sync to the iPhone.
+                chatStore.saveAndSync(chat)
 
                 WKInterfaceDevice.current().play(.success)
                 appState = .response(reply)
@@ -243,7 +355,19 @@ struct ContentView: View {
         appState = .error(error)
     }
 
-    /// Returns to the orb screen. The conversation history is intentionally kept.
+    /// Opens the conversation view for the chat just started from the main view.
+    private func openCurrentChat() {
+        let chatID = chat.id
+        speech.stop()
+        requestTask?.cancel()
+        input = ""
+        fieldFocused = false
+        appState = .idle
+        chat = ChatSession()
+        path.append(chatID)
+    }
+
+    /// Returns to the orb screen.
     private func resetToIdle() {
         speech.stop()
         requestTask?.cancel()
@@ -255,15 +379,6 @@ struct ContentView: View {
     private func toggleSpeech() {
         speakReplies.toggle()
         if !speakReplies { speech.stop() }
-        WKInterfaceDevice.current().play(.click)
-    }
-
-    /// Ends the current chat and starts a new one. The old chat is offered to the
-    /// iPhone one last time and is discarded if the phone isn't reachable.
-    private func startNewChat() {
-        phone.send(chat)
-        EntityExtractionStore.shared.removeExtractions(forChatID: chat.id)
-        chat = ChatSession()
         WKInterfaceDevice.current().play(.click)
     }
 }

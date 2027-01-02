@@ -1,5 +1,67 @@
 import SwiftUI
 
+/// Reusable UI Cards (weather, map locations, web links), Sources, and Quick Actions
+/// rendered underneath every model response on Apple Watch.
+struct WatchResponseExtrasView: View {
+    let responseText: String
+    let chatID: UUID
+    let turnIndex: Int
+    let weather: WeatherReport?
+    let sources: [AnswerSource]
+    var toolInvocations: [ToolInvocation] = []
+    let onOpenWebLink: (URL) -> Void
+
+    @State private var showSources = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let weather { WeatherCard(report: weather) }
+
+            WatchAttachmentsView(chatID: chatID,
+                                 turnIndex: turnIndex,
+                                 responseText: responseText)
+
+            ForEach(ExtractedWebLink.scan(responseText)) { link in
+                WatchWebLinkCard(url: link.url) {
+                    onOpenWebLink(link.url)
+                }
+            }
+
+            if !sources.isEmpty || !toolInvocations.isEmpty {
+                Button {
+                    showSources.toggle()
+                } label: {
+                    Label("Sources", systemImage: showSources ? "chevron.down" : "chevron.right")
+                }
+                if showSources {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(toolInvocations) { invocation in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(invocation.name).font(.caption.weight(.medium))
+                                if let query = invocation.tavilyQuery {
+                                    Text("Tavily query: " + query).font(.caption2)
+                                }
+                            }
+                        }
+                        ForEach(sources) { source in
+                            Link(destination: source.url) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(source.title).font(.caption.weight(.medium))
+                                    Text("\(source.url.host ?? "") · \(source.provider.rawValue)")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            WatchQuickActionsSection(responseText: responseText)
+        }
+    }
+}
+
 struct ResponseView: View {
     let responseText: String
     let chatID: UUID
@@ -8,7 +70,7 @@ struct ResponseView: View {
     let sources: [AnswerSource]
     var toolInvocations: [ToolInvocation] = []
     let onDismiss: () -> Void
-    @State private var showSources = false
+    var onBack: (() -> Void)? = nil
     @State private var handoffURL: URL?
     @State private var showHandoffHelp = false
 
@@ -36,50 +98,17 @@ struct ResponseView: View {
                         .lineSpacing(3.5)
                         .fixedSize(horizontal: false, vertical: true)
 
-                    if let weather { WeatherCard(report: weather) }
-
-                    WatchAttachmentsView(chatID: chatID,
-                                         turnIndex: turnIndex,
-                                         responseText: responseText)
-
-                    ForEach(ExtractedWebLink.scan(responseText)) { link in
-                        WatchWebLinkCard(url: link.url) {
-                            handoffURL = link.url
-                            showHandoffHelp = true
-                        }
+                    WatchResponseExtrasView(
+                        responseText: responseText,
+                        chatID: chatID,
+                        turnIndex: turnIndex,
+                        weather: weather,
+                        sources: sources,
+                        toolInvocations: toolInvocations
+                    ) { url in
+                        handoffURL = url
+                        showHandoffHelp = true
                     }
-
-                    if !sources.isEmpty || !toolInvocations.isEmpty {
-                        Button {
-                            showSources.toggle()
-                        } label: {
-                            Label("Sources", systemImage: showSources ? "chevron.down" : "chevron.right")
-                        }
-                        if showSources {
-                            VStack(alignment: .leading, spacing: 8) {
-                                ForEach(toolInvocations) { invocation in
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(invocation.name).font(.caption.weight(.medium))
-                                        if let query = invocation.tavilyQuery {
-                                            Text("Tavily query: " + query).font(.caption2)
-                                        }
-                                    }
-                                }
-                                ForEach(sources) { source in
-                                    Link(destination: source.url) {
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(source.title).font(.caption.weight(.medium))
-                                            Text("\(source.url.host ?? "") · \(source.provider.rawValue)")
-                                                .font(.caption2)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    WatchQuickActionsSection(responseText: responseText)
 
                     Button(action: onDismiss) {
                         HStack(spacing: 6) {
@@ -102,6 +131,17 @@ struct ResponseView: View {
                     .padding(.bottom, 16)
                 }
                 .padding(.horizontal, 10)
+            }
+        }
+        .toolbar {
+            if let onBack {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(action: onBack) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 14, weight: .semibold))
+                    }
+                    .accessibilityLabel("Back to microphone")
+                }
             }
         }
         .userActivity(WebLinkHandoff.activityType, isActive: handoffURL != nil) { activity in

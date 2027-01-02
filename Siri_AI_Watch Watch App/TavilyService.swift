@@ -56,7 +56,10 @@ final class TavilyService {
         "swift.org",
         "ai.google.dev",
         "developer.mozilla.org",
-        "stackoverflow.com"
+        "stackoverflow.com",
+        "ouinfo.ca",
+        "linkedin.com",
+        "ca.indeed.com"
     ]
 
     private struct Response: Decodable {

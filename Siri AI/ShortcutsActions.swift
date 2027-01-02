@@ -396,13 +396,10 @@ final class ShortcutConversationEngine {
     }
 
     static func completionDialog(latestReply: String, turnsTaken: Int, continuousChat: Bool) -> IntentDialog {
-        if continuousChat && turnsTaken > 1 {
+        if turnsTaken > 1 {
             return IntentDialog("Conversation saved (\(turnsTaken) exchanges).")
         }
-        if continuousChat {
-            return IntentDialog("Conversation saved.")
-        }
-        return makeDialog(latestReply)
+        return IntentDialog("Conversation saved.")
     }
 
     static func isCancellation(_ error: Error) -> Bool {
@@ -541,8 +538,8 @@ struct AskChatIntent: LiveActivityIntent {
 
     @Parameter(
         title: "Continuous Chat",
-        description: "Show a follow-up text field after each reply so you can continue the conversation.",
-        default: true
+        description: "Show a follow-up text field after each reply instead of going straight to the result card.",
+        default: false
     )
     var continuousChat: Bool
 
@@ -679,8 +676,8 @@ struct AskFileIntent: LiveActivityIntent {
 
     @Parameter(
         title: "Continuous Chat",
-        description: "Show a follow-up text field after each reply so you can keep asking about the file.",
-        default: true
+        description: "Show a follow-up text field after each reply instead of going straight to the result card.",
+        default: false
     )
     var continuousChat: Bool
 
@@ -836,8 +833,8 @@ struct ContinueConversationIntent: LiveActivityIntent {
 
     @Parameter(
         title: "Continuous Chat",
-        description: "Keep prompting for follow-up messages until you cancel or leave it blank.",
-        default: true
+        description: "Keep prompting for follow-up messages instead of going straight to the result card.",
+        default: false
     )
     var continuousChat: Bool
 
@@ -857,7 +854,7 @@ struct ContinueConversationIntent: LiveActivityIntent {
 
     init() {}
 
-    init(conversation: ConversationEntity?, continuousChat: Bool = true, speakResponse: Bool = false) {
+    init(conversation: ConversationEntity?, continuousChat: Bool = false, speakResponse: Bool = false) {
         self.conversation = conversation
         self.continuousChat = continuousChat
         self.speakResponse = speakResponse
@@ -1560,7 +1557,7 @@ private struct ChatResponseSnippetView: View {
                     .buttonStyle(.plain)
                 } else {
                     HStack(spacing: 8) {
-                        Button(intent: ContinueConversationIntent(conversation: entity, continuousChat: true)) {
+                        Button(intent: ContinueConversationIntent(conversation: entity, continuousChat: false)) {
                             Label("Continue", systemImage: "text.bubble.fill")
                                 .font(.footnote.weight(.semibold))
                                 .frame(maxWidth: .infinity)
@@ -1621,14 +1618,24 @@ struct ReplySnippetIntent: SnippetIntent {
     static let title: LocalizedStringResource = "Siri Reply"
     static let isDiscoverable = false
 
+    @Parameter(title: "Conversation ID")
+    var conversationID: String
+
+    init() {}
+
+    init(conversationID: String) {
+        self.conversationID = conversationID
+    }
+
     @MainActor
     func perform() async throws -> some IntentResult & ShowsSnippetView {
         ReplySheet.isShowing = true
-        // Empty text means a follow-up is in progress, so draw nothing.
-        let session = ReplySheet.text.isEmpty ? nil : ChatStore.shared.chat(withID: ReplySheet.chatID)
+        let id = UUID(uuidString: conversationID) ?? ReplySheet.chatID
+        if ReplySheet.isCollapsing && id == ReplySheet.chatID {
+            return .result(view: EmptyView())
+        }
+        let session = ChatStore.shared.chat(withID: id)
         let card = await ChatResponseSnippetIntent.card(for: session, replyOnly: true)
-        return .result(view: VStack(spacing: 0) {
-            if session != nil { card }
-        })
+        return .result(view: card)
     }
 }
